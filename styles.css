@@ -331,3 +331,76 @@ body.inspector-open .year-bar{margin-right:min(420px,92vw)}
   body.year-mode .map-container{height:74dvh;max-height:none}
   .brand p{display:none}
 }
+
+/* ===== Period Tabs (Observed vs Future Projections) ===== */
+.period-tabs{display:inline-flex;gap:.35rem;background:var(--page);padding:.28rem;border-radius:12px;border:1px solid var(--line);flex:none}
+.period-tab{display:flex;flex-direction:column;align-items:flex-start;gap:.02rem;border:0;background:transparent;padding:.38rem .85rem;border-radius:9px;cursor:pointer;color:var(--muted);line-height:1.15;transition:background .15s,color .15s,box-shadow .15s}
+.period-tab strong{font-size:.86rem;font-weight:700}
+.period-tab span{font-size:.68rem;font-weight:500;opacity:.9}
+.period-tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
+.period-tab.active{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(27,107,138,.25)}
+body.future-mode .period-tab.active{background:#0f766e;box-shadow:0 2px 8px rgba(15,118,110,.25)}
+
+/* Future Controls */
+.scenario-tabs{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-bottom:.65rem;background:var(--page);padding:.28rem;border-radius:var(--r)}
+.scen-tab{display:flex;flex-direction:column;align-items:center;border:0;background:transparent;padding:.45rem .5rem;border-radius:8px;cursor:pointer;color:var(--muted);line-height:1.2}
+.scen-tab b{font-size:.86rem;font-weight:700}
+.scen-tab small{font-size:.7rem}
+.scen-tab.active{background:var(--card);color:#0f766e;box-shadow:0 1px 4px rgba(21,38,46,.16)}
+.scen-tab[data-ssp="ssp585"].active{color:#b91c1c}
+.fut-select-label,.fut-regime-row label{display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;font-weight:600;color:var(--muted);margin-top:.4rem}
+.fut-select{width:100%;font-weight:500;color:var(--ink)}
+.fut-cat-tab{border:0;background:transparent;padding:.5rem .4rem;border-radius:8px;cursor:pointer;font-weight:600;font-size:.84rem;color:var(--muted)}
+.fut-cat-tab.active{background:var(--card);color:#0f766e;box-shadow:0 1px 3px rgba(21,38,46,.18)}
+.fut-mode-btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:.55rem .72rem;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
+.fut-mode-btn b{font-size:.87rem}
+.fut-mode-btn small{font-size:.74rem;color:var(--muted);line-height:1.28}
+.fut-mode-btn:hover{border-color:#0f766e}
+.fut-mode-btn.active{background:#f0fdfa;border-color:#0f766e;box-shadow:inset 3px 0 0 #0f766e}
+.fut-unit-toggle{margin-top:.55rem;padding:.45rem .6rem;background:var(--page);border-radius:8px;font-size:.8rem;color:var(--ink)}
+.fut-unit-toggle label{display:flex;align-items:center;gap:.45rem;cursor:pointer}
+.fut-regime-row{margin-top:.55rem}
+
+/* Future Inspector */
+.fut-regime-card{margin:.8rem 0 0;padding:.65rem .85rem;border:1px solid var(--line);border-radius:var(--r);background:var(--page);font-size:.82rem;line-height:1.45}
+.fut-regime-card .reg-pill{display:inline-block;padding:.08rem .5rem;border-radius:99px;font-size:.72rem;font-weight:700;margin-right:.35rem}
+.fut-regime-card .reg-shift-badge{display:inline-block;padding:.08rem .5rem;border-radius:99px;font-size:.72rem;font-weight:700;background:#fef3c7;color:#92400e;margin-left:.3rem}
+.fut-regime-card .reg-novel-badge{display:inline-block;padding:.08rem .5rem;border-radius:99px;font-size:.72rem;font-weight:700;background:#fee2e2;color:#991b1b;margin-left:.3rem}
+.fut-kpi-grid{grid-template-columns:1fr 1fr;gap:.5rem}
+.fut-chart-toggles{display:flex;flex-wrap:wrap;gap:.35rem .85rem;margin-top:.2rem}
+.fut-chart-status{font-size:.78rem;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;padding:.35rem .6rem;border-radius:6px;margin-bottom:.4rem}
+#futTsCanvas{width:100%;height:230px;display:block}
+#futSeasCanvas{width:100%;height:170px;display:block;margin:.3rem 0 .6rem}
+.fut-chart-legend{display:flex;flex-wrap:wrap;gap:.35rem .8rem;font-size:.74rem;color:var(--muted);margin-top:.35rem}
+.fut-leg-item{display:inline-flex;align-items:center;gap:.3rem}
+.fut-leg-swatch{width:14px;height:3px;border-radius:2px;display:inline-block}
+.fut-leg-band{width:12px;height:10px;border-radius:2px;display:inline-block}
+
+/* Future Summary Modal */
+.future-summary-box{width:min(1120px,100%);max-height:90vh;display:flex;flex-direction:column}
+.future-modal-tabs{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.85rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.fsum-tab{border:1px solid var(--line);background:var(--page);padding:.42rem .75rem;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:600;color:var(--muted)}
+.fsum-tab.active{background:#0f766e;border-color:#0f766e;color:#fff}
+.future-summary-body{overflow:auto;flex:1;min-height:0}
+.fsum-note{font-size:.84rem;color:var(--muted);margin-bottom:.75rem;line-height:1.45}
+.summary-table{width:100%;border-collapse:collapse;font-size:.8rem;margin-bottom:1rem}
+.summary-table th{position:sticky;top:0;background:var(--page);text-align:left;padding:.5rem .55rem;border-bottom:2px solid var(--line);font-weight:700;color:var(--ink);white-space:nowrap}
+.summary-table td{padding:.45rem .55rem;border-bottom:1px solid var(--line);vertical-align:top}
+.summary-table tr:hover td{background:#f8fafc}
+.fsum-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+.fsum-panel{border:1px solid var(--line);border-radius:var(--r);padding:.8rem;background:var(--card)}
+.fsum-panel h3{font-size:.94rem;margin-bottom:.5rem}
+.fut-cmp-controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin-bottom:.7rem}
+.fut-cmp-controls label{font-size:.82rem;font-weight:600;color:var(--muted);display:flex;gap:.35rem;align-items:center}
+
+@media (max-width:1100px){
+  .topbar{flex-wrap:wrap;height:auto;padding:.55rem 1rem;gap:.5rem}
+  .period-tabs{order:2}
+  .header-controls{order:3}
+}
+@media (max-width:760px), (max-height:520px){
+  .period-tabs{width:100%;display:grid;grid-template-columns:1fr 1fr}
+  .period-tab{align-items:center;text-align:center;padding:.4rem .5rem}
+  .fut-kpi-grid{grid-template-columns:1fr}
+  .fsum-grid-2{grid-template-columns:1fr}
+}

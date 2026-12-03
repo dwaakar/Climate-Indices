@@ -4,16 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Atlas of 30-year precipitation and temperature extremes across all 753 local levels of Nepal, based on Adhikari and Baral (2026), International Journal of Climatology, doi:10.1002/joc.70575." />
-  <title>Nepal Climate Extremes Atlas (1995–2024)</title>
+  <title>Nepal Climate Extremes &amp; Future Atlas (1995–2100)</title>
   <link rel="stylesheet" href="vendor/leaflet.css" />
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <h1>Nepal Climate Atlas</h1>
-      <p>How rain and temperature extremes changed in all 753 local levels, 1995–2024</p>
+      <p id="brandSubtitle">How rain and temperature extremes changed in all 753 local levels, 1995–2024</p>
+    </div>
+    <div class="period-tabs" role="tablist" aria-label="Timeframe section">
+      <button class="period-tab active" id="tabObserved" role="tab" aria-selected="true" data-period="observed">
+        <strong>Observed</strong><span>1995–2024</span>
+      </button>
+      <button class="period-tab" id="tabFuture" role="tab" aria-selected="false" data-period="future">
+        <strong>Future Projections</strong><span>CMIP6 · 2015–2100</span>
+      </button>
     </div>
     <div class="header-controls">
       <div class="search-box">
@@ -29,6 +37,8 @@
     <label>Local level <select id="palSel" disabled></select></label>
     <div class="crumbs" id="crumbs" aria-label="You are viewing"></div>
     <button class="mode-btn year-toggle btn-secondary" data-mode="year" title="Watch the map change year by year, 1995 to 2024">▶ Year by year</button>
+    <button id="futureYearToggleBtn" class="btn-secondary year-toggle hidden" title="Animate CMIP6 projections year by year, 1985 to 2100">▶ Year by year (1985–2100)</button>
+    <button id="futureSummaryBtn" class="btn-secondary hidden" title="View national ensemble, seasonal, and climate regime transition tables">National &amp; Regime Summary</button>
     <button id="resetMapBtn" class="btn-secondary" title="Zoom back out to all of Nepal">Reset to Nepal</button>
     <button id="openCmp" class="btn-primary">Compare <span class="hide-sm">local levels </span>(<span id="cmpCount">0</span>)</button>
   </nav>
@@ -36,40 +46,107 @@
 
   <div class="workspace">
     <aside class="left-panel" aria-label="Map controls">
-      <section class="step">
-        <h2><span class="step-num">1</span> What do you want to explore?</h2>
-        <div class="index-category-tabs" role="tablist">
-          <button class="cat-tab active" data-cat="precip">Rainfall</button>
-          <button class="cat-tab" data-cat="temp">Temperature</button>
-        </div>
-        <div id="indexPills" class="index-pills"></div>
-      </section>
+      <div id="observedControls">
+        <section class="step">
+          <h2><span class="step-num">1</span> What do you want to explore?</h2>
+          <div class="index-category-tabs" role="tablist">
+            <button class="cat-tab active" data-cat="precip">Rainfall</button>
+            <button class="cat-tab" data-cat="temp">Temperature</button>
+          </div>
+          <div id="indexPills" class="index-pills"></div>
+        </section>
 
-      <section class="step">
-        <h2><span class="step-num">2</span> How should the map be colored?</h2>
-        <div class="mode-buttons">
-          <button class="mode-btn active" data-mode="mean"><b>Typical level</b><small>Average over 30 years</small></button>
-          <button class="mode-btn" data-mode="slope"><b>Speed of change</b><small>How fast it is rising or falling each year</small></button>
-          <button class="mode-btn" data-mode="sig"><b>Clear changes only</b><small>Blue = rising, orange = falling, grey = no clear change</small></button>
-          <button class="mode-btn" data-mode="kmeans"><b>Similar climates</b><small>Groups places that behave alike</small></button>
-        </div>
-      </section>
+        <section class="step">
+          <h2><span class="step-num">2</span> How should the map be colored?</h2>
+          <div class="mode-buttons">
+            <button class="mode-btn active" data-mode="mean"><b>Typical level</b><small>Average over 30 years</small></button>
+            <button class="mode-btn" data-mode="slope"><b>Speed of change</b><small>How fast it is rising or falling each year</small></button>
+            <button class="mode-btn" data-mode="sig"><b>Clear changes only</b><small>Blue = rising, orange = falling, grey = no clear change</small></button>
+            <button class="mode-btn" data-mode="kmeans"><b>Similar climates</b><small>Groups places that behave alike</small></button>
+          </div>
+        </section>
 
-      <section class="explainer-card" id="indexExplainer">
-        <div class="explainer-header">
-          <span class="index-code-badge" id="expCode">PRCPTOT</span>
-          <span class="index-unit-badge" id="expUnit">mm / year</span>
-        </div>
-        <h2 id="expTitle">Total Annual Wet-Day Rainfall</h2>
-        <p class="exp-what" id="expWhat"></p>
-        <div class="national-stat-strip" id="natStatStrip"></div>
-        <details class="more">
-          <summary>What do high and low values mean?</summary>
-          <div class="meaning-box high-box"><h3>High or rising</h3><p id="expHigh"></p></div>
-          <div class="meaning-box low-box"><h3>Low or falling</h3><p id="expLow"></p></div>
-          <div class="policy-box"><h3>Why it matters for local government</h3><p id="expPolicy"></p></div>
-        </details>
-      </section>
+        <section class="explainer-card" id="indexExplainer">
+          <div class="explainer-header">
+            <span class="index-code-badge" id="expCode">PRCPTOT</span>
+            <span class="index-unit-badge" id="expUnit">mm / year</span>
+          </div>
+          <h2 id="expTitle">Total Annual Wet-Day Rainfall</h2>
+          <p class="exp-what" id="expWhat"></p>
+          <div class="national-stat-strip" id="natStatStrip"></div>
+          <details class="more">
+            <summary>What do high and low values mean?</summary>
+            <div class="meaning-box high-box"><h3>High or rising</h3><p id="expHigh"></p></div>
+            <div class="meaning-box low-box"><h3>Low or falling</h3><p id="expLow"></p></div>
+            <div class="policy-box"><h3>Why it matters for local government</h3><p id="expPolicy"></p></div>
+          </details>
+        </section>
+      </div>
+
+      <div id="futureControls" class="hidden">
+        <section class="step">
+          <h2><span class="step-num">1</span> Scenario &amp; Model</h2>
+          <div class="scenario-tabs" role="tablist" aria-label="Emission scenario">
+            <button class="scen-tab active" data-ssp="ssp245"><b>SSP2-4.5</b><small>Intermediate</small></button>
+            <button class="scen-tab" data-ssp="ssp585"><b>SSP5-8.5</b><small>High Emissions</small></button>
+          </div>
+          <label class="fut-select-label">Climate Model
+            <select id="futModelSel" class="control-select fut-select"></select>
+          </label>
+        </section>
+
+        <section class="step">
+          <h2><span class="step-num">2</span> What do you want to explore?</h2>
+          <div class="index-category-tabs" role="tablist">
+            <button class="fut-cat-tab active" data-cat="temp">Temperature (8)</button>
+            <button class="fut-cat-tab" data-cat="precip">Rain &amp; Drought (8)</button>
+          </div>
+          <div id="futIndexPills" class="index-pills"></div>
+        </section>
+
+        <section class="step">
+          <h2><span class="step-num">3</span> How should the map be colored?</h2>
+          <div class="mode-buttons" id="futModeButtons">
+            <button class="fut-mode-btn active" data-fmode="d_mid"><b>Mid-century change (2041–2070)</b><small>Shift relative to 1985–2014 baseline</small></button>
+            <button class="fut-mode-btn" data-fmode="d_late"><b>Late-century change (2071–2100)</b><small>End-of-century shift vs 1985–2014</small></button>
+            <button class="fut-mode-btn" data-fmode="mid"><b>Mid-century level (2041–2070)</b><small>Projected 30-year average value</small></button>
+            <button class="fut-mode-btn" data-fmode="late"><b>Late-century level (2071–2100)</b><small>Projected end-of-century average</small></button>
+            <button class="fut-mode-btn" data-fmode="sen"><b>2015–2100 trend (Sen's slope)</b><small>Projected rate of change per decade</small></button>
+            <button class="fut-mode-btn" data-fmode="agree"><b>GCM model agreement</b><small>4/4, 3/4 robust, or &lt;3/4 uncertain</small></button>
+            <button class="fut-mode-btn" data-fmode="regime"><b>Climate regime &amp; shifts</b><small>Himalayan, Mid-Hill, Terai &amp; transitions</small></button>
+          </div>
+          <div id="futUnitToggleRow" class="fut-unit-toggle">
+            <label><input type="checkbox" id="futPctToggle" /> Show percentage change (%) where available</label>
+          </div>
+          <div id="futRegimePeriodRow" class="fut-regime-row hidden">
+            <label>Regime horizon
+              <select id="futRegimeHorizon" class="control-select fut-select">
+                <option value="hist">Historical Baseline (1985–2014)</option>
+                <option value="mid">Mid-Century (2041–2070)</option>
+                <option value="late" selected>Late-Century (2071–2100)</option>
+                <option value="changed">Highlight Regime Transitions</option>
+                <option value="novel">Highlight Novel Non-Analog Climates</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="explainer-card" id="futIndexExplainer">
+          <div class="explainer-header">
+            <span class="index-code-badge" id="futExpCode">TMm</span>
+            <span class="index-unit-badge" id="futExpUnit">°C</span>
+          </div>
+          <h2 id="futExpTitle">Annual Mean Temperature</h2>
+          <p class="exp-what" id="futExpWhat"></p>
+          <div class="national-stat-strip" id="futNatStatStrip"></div>
+          <details class="more">
+            <summary>What do projected shifts mean?</summary>
+            <div class="meaning-box high-box"><h3>Higher / Increasing</h3><p id="futExpHigh"></p></div>
+            <div class="meaning-box low-box"><h3>Lower / Decreasing</h3><p id="futExpLow"></p></div>
+            <div class="policy-box"><h3>Planning relevance</h3><p id="futExpPolicy"></p></div>
+          </details>
+        </section>
+      </div>
     </aside>
 
     <main class="map-container">
@@ -87,6 +164,15 @@
         <div class="year-now" id="yearLabel" aria-live="polite">1995</div>
         <select id="yearSpeed" aria-label="Animation speed"><option value="0.7">Slow</option><option value="1.5" selected>Normal</option><option value="3">Fast</option></select>
       </div>
+      <div id="futureYearBar" class="year-bar hidden" role="group" aria-label="Future projection year slider">
+        <button id="futureYearPlay" class="btn-primary">▶ Play</button>
+        <div class="year-track">
+          <input type="range" id="futureYearSlider" min="0" max="115" step="0.05" value="0" aria-label="Projection year" />
+          <div class="year-ticks"><span>1985</span><span>2000</span><span>2015</span><span>2030</span><span>2050</span><span>2070</span><span>2085</span><span>2100</span></div>
+        </div>
+        <div class="year-now" id="futureYearLabel" aria-live="polite">1985</div>
+        <select id="futureYearSpeed" aria-label="Future animation speed"><option value="1.5">Slow</option><option value="3" selected>Normal</option><option value="6">Fast</option></select>
+      </div>
     </main>
 
     <aside class="right-panel" id="palikaInspector" aria-label="Selected municipality details">
@@ -98,31 +184,92 @@
         <button id="addCmpBtn" class="btn-secondary add-cmp"></button>
       </div>
 
-      <div class="exec-summary-card" id="inspPlainSummary"></div>
-      <div class="levels-card" id="levelsCard"></div>
+      <div id="observedInspector">
+        <div class="exec-summary-card" id="inspPlainSummary"></div>
+        <div class="levels-card" id="levelsCard"></div>
 
-      <div class="kpi-row">
-        <div class="kpi-card"><span class="kpi-label">30-year average</span><strong class="kpi-val" id="kpiMean">—</strong><span class="kpi-sub" id="kpiNatComp">—</span></div>
-        <div class="kpi-card"><span class="kpi-label">Change per year</span><strong class="kpi-val" id="kpiSlope">—</strong><span class="kpi-sub" id="kpiDecade">—</span></div>
-        <div class="kpi-card"><span class="kpi-label">Is the change real?</span><strong class="kpi-val" id="kpiSig">—</strong><span class="kpi-sub" id="kpiPval">—</span></div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-header">
-          <h3 id="chartTitle">30-year trend</h3>
-          <label class="toggle-nat"><input type="checkbox" id="showNatLine" checked /><span>Compare with Nepal average</span></label>
+        <div class="kpi-row">
+          <div class="kpi-card"><span class="kpi-label">30-year average</span><strong class="kpi-val" id="kpiMean">—</strong><span class="kpi-sub" id="kpiNatComp">—</span></div>
+          <div class="kpi-card"><span class="kpi-label">Change per year</span><strong class="kpi-val" id="kpiSlope">—</strong><span class="kpi-sub" id="kpiDecade">—</span></div>
+          <div class="kpi-card"><span class="kpi-label">Is the change real?</span><strong class="kpi-val" id="kpiSig">—</strong><span class="kpi-sub" id="kpiPval">—</span></div>
         </div>
-        <canvas id="tsCanvas" width="420" height="210"></canvas>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3 id="chartTitle">30-year trend</h3>
+            <label class="toggle-nat"><input type="checkbox" id="showNatLine" checked /><span>Compare with Nepal average</span></label>
+          </div>
+          <canvas id="tsCanvas" width="420" height="210"></canvas>
+        </div>
+
+        <div class="all-indices-card">
+          <h3>All 12 measures for <span id="tablePalikaName">this area</span></h3>
+          <p class="table-hint">Select a row to show it on the map.</p>
+          <div class="table-scroll">
+            <table class="indices-table">
+              <thead><tr><th>Measure</th><th>Average</th><th>Change / yr</th><th>Trend</th></tr></thead>
+              <tbody id="palikaIndicesTbody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
-      <div class="all-indices-card">
-        <h3>All 12 measures for <span id="tablePalikaName">this area</span></h3>
-        <p class="table-hint">Select a row to show it on the map.</p>
-        <div class="table-scroll">
-          <table class="indices-table">
-            <thead><tr><th>Measure</th><th>Average</th><th>Change / yr</th><th>Trend</th></tr></thead>
-            <tbody id="palikaIndicesTbody"></tbody>
-          </table>
+      <div id="futureInspector" class="hidden">
+        <div id="futRegimeBanner" class="fut-regime-card"></div>
+        <div class="exec-summary-card" id="futInspPlainSummary"></div>
+
+        <div class="kpi-row fut-kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">Baseline (1985–2014)</span><strong class="kpi-val" id="futKpiBase">—</strong><span class="kpi-sub" id="futKpiBaseSub">Historical model mean</span></div>
+          <div class="kpi-card"><span class="kpi-label">Mid-Century (2041–2070)</span><strong class="kpi-val" id="futKpiMid">—</strong><span class="kpi-sub" id="futKpiMidSub">—</span></div>
+          <div class="kpi-card"><span class="kpi-label">Late-Century (2071–2100)</span><strong class="kpi-val" id="futKpiLate">—</strong><span class="kpi-sub" id="futKpiLateSub">—</span></div>
+          <div class="kpi-card"><span class="kpi-label">Trend (2015–2100)</span><strong class="kpi-val" id="futKpiTrend">—</strong><span class="kpi-sub" id="futKpiTrendSub">—</span></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3 id="futChartTitle">1985–2100 Trajectory</h3>
+            <div class="fut-chart-toggles">
+              <label class="toggle-nat"><input type="checkbox" id="futShowBothSsp" checked /><span>Overlay SSP2-4.5 &amp; SSP5-8.5</span></label>
+              <label class="toggle-nat"><input type="checkbox" id="futShowSpread" checked /><span>Show 4-GCM range</span></label>
+              <label class="toggle-nat"><input type="checkbox" id="futShowModels" /><span>Show individual GCMs</span></label>
+            </div>
+          </div>
+          <div id="futChartStatus" class="fut-chart-status hidden">Loading projection time series…</div>
+          <canvas id="futTsCanvas" width="420" height="230"></canvas>
+          <div class="fut-chart-legend" id="futChartLegend"></div>
+        </div>
+
+        <div class="all-indices-card" id="futGcmCard">
+          <h3>Individual GCM Projections (<span id="futGcmSspLabel">SSP2-4.5</span>)</h3>
+          <div class="table-scroll">
+            <table class="indices-table">
+              <thead><tr><th>GCM Model</th><th>1985–2014</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
+              <tbody id="futGcmTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="all-indices-card" id="futSeasCard">
+          <h3>Seasonal Shifts (<span id="futSeasIdxLabel">TMm</span>)</h3>
+          <p class="table-hint">Ensemble mean across Winter (DJF), Pre-monsoon (MAM), Monsoon (JJAS), and Post-monsoon (ON).</p>
+          <canvas id="futSeasCanvas" width="420" height="170"></canvas>
+          <div class="table-scroll">
+            <table class="indices-table">
+              <thead><tr><th>Season</th><th>1985–2014</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
+              <tbody id="futSeasTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="all-indices-card">
+          <h3>All 16 future measures for <span id="futTablePalikaName">this area</span></h3>
+          <p class="table-hint">Select a row to map it and load its 1985–2100 trajectory.</p>
+          <div class="table-scroll">
+            <table class="indices-table">
+              <thead><tr><th>Index</th><th>Base</th><th>Mid Δ</th><th>Late Δ</th><th>Agree</th></tr></thead>
+              <tbody id="futPalikaIndicesTbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </aside>
@@ -155,12 +302,44 @@
     </div>
   </div>
 
+  <div id="futureSummaryModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="National and Climate Regime Summary">
+    <div class="modal-box future-summary-box">
+      <div class="modal-head">
+        <h2>CMIP6 Future Climate Synthesis across Nepal (753 Local Levels)</h2>
+        <button id="futureSummaryClose" class="close-btn static" aria-label="Close summary">✕</button>
+      </div>
+      <div class="future-modal-tabs" role="tablist">
+        <button class="fsum-tab active" data-ftab="annual">Annual Projections (15 Indices)</button>
+        <button class="fsum-tab" data-ftab="seasonal">Seasonal Shifts</button>
+        <button class="fsum-tab" data-ftab="regimes">Climate Regimes &amp; Transitions</button>
+        <button class="fsum-tab" data-ftab="agreement">Model Agreement &amp; Trend Robustness</button>
+      </div>
+      <div id="futureSummaryBody" class="future-summary-body"></div>
+    </div>
+  </div>
+
+  <div id="futCmpModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Compare future projections">
+    <div class="modal-box">
+      <div class="modal-head"><h2>Compare CMIP6 projections (up to 5 local levels)</h2><button id="futCmpClose" class="close-btn static" aria-label="Close comparison">✕</button></div>
+      <div class="cmp-controls">
+        <div class="search-box"><input id="futCmpSearch" maxlength="60" placeholder="Add a local level by name" autocomplete="off" aria-label="Add a local level to future comparison" /><div id="futCmpResults" class="search-dropdown hidden"></div></div>
+        <label>Scenario <select id="futCmpSspSel"><option value="ssp245">SSP2-4.5</option><option value="ssp585">SSP5-8.5</option></select></label>
+        <label>Index <select id="futCmpIdxSel"></select></label>
+      </div>
+      <div id="futCmpChips" class="chips"></div>
+      <div id="futCmpBody"></div>
+    </div>
+  </div>
+
   <script src="vendor/leaflet.js"></script>
   <script src="data/palikas_climate_data.js"></script>
   <script src="data/climate_timeseries_data.js"></script>
   <script src="data/admin_boundaries.js"></script>
+  <script src="data/future_summary_data.js"></script>
+  <script src="data/future_seasonal_data.js"></script>
   <script src="app.js?v=9"></script>
   <script src="extras.js?v=14"></script>
   <script src="timeline.js?v=11"></script>
+  <script src="future.js?v=1"></script>
 </body>
 </html>
