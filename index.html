@@ -85,22 +85,38 @@
 
       <div id="futureControls" class="hidden">
         <section class="step">
-          <h2><span class="step-num">1</span> Scenario &amp; Model</h2>
+          <h2><span class="step-num">1</span> Scenario &amp; Climate Storyline</h2>
           <div class="scenario-tabs" role="tablist" aria-label="Emission scenario">
             <button class="scen-tab active" data-ssp="ssp245"><b>SSP2-4.5</b><small>Intermediate</small></button>
             <button class="scen-tab" data-ssp="ssp585"><b>SSP5-8.5</b><small>High Emissions</small></button>
           </div>
-          <label class="fut-select-label">Climate Model
-            <select id="futModelSel" class="control-select fut-select"></select>
-          </label>
+          <button id="storyEnsBtn" class="storyline-ens-btn active" data-corner="ensemble">
+            <b>Ensemble Mean</b>
+            <small>Average across all 4 GCMs (default)</small>
+          </button>
+          <div class="storyline-sublabel">Or compare a climate corner against the ensemble:</div>
+          <div class="storyline-grid" id="storylineGrid" role="group" aria-label="Climate storyline corners">
+            <button class="corner-btn" data-corner="warm_wet"><b>Warm-Wet</b><small data-model-label="warm_wet">GFDL-CM4-gr1</small></button>
+            <button class="corner-btn" data-corner="warm_dry"><b>Warm-Dry</b><small data-model-label="warm_dry">NESM3</small></button>
+            <button class="corner-btn" data-corner="cold_wet"><b>Cold-Wet</b><small data-model-label="cold_wet">INM-CM5-0</small></button>
+            <button class="corner-btn" data-corner="cold_dry"><b>Cold-Dry</b><small data-model-label="cold_dry">MPI-ESM1-2-HR</small></button>
+          </div>
         </section>
 
         <section class="step">
-          <h2><span class="step-num">2</span> What do you want to explore?</h2>
+          <h2><span class="step-num">2</span> Index &amp; Season</h2>
           <div class="index-category-tabs" role="tablist">
             <button class="fut-cat-tab active" data-cat="temp">Temperature (8)</button>
             <button class="fut-cat-tab" data-cat="precip">Rain &amp; Drought (8)</button>
           </div>
+          <div class="season-bar" role="group" aria-label="Season filter">
+            <button class="seas-tab active" data-season="ANNUAL">Annual</button>
+            <button class="seas-tab" data-season="DJF" title="Winter (Dec–Feb)">DJF</button>
+            <button class="seas-tab" data-season="MAM" title="Pre-monsoon (Mar–May)">MAM</button>
+            <button class="seas-tab" data-season="JJAS" title="Monsoon (Jun–Sep)">JJAS</button>
+            <button class="seas-tab" data-season="ON" title="Post-monsoon (Oct–Nov)">ON</button>
+          </div>
+          <div id="futSeasonNote" class="fut-season-note hidden">This index is annual-only; seasonal slices apply to 9 core indices.</div>
           <div id="futIndexPills" class="index-pills"></div>
         </section>
 
@@ -229,9 +245,10 @@
           <div class="chart-header">
             <h3 id="futChartTitle">1985–2100 Trajectory</h3>
             <div class="fut-chart-toggles">
-              <label class="toggle-nat"><input type="checkbox" id="futShowBothSsp" checked /><span>Overlay SSP2-4.5 &amp; SSP5-8.5</span></label>
-              <label class="toggle-nat"><input type="checkbox" id="futShowSpread" checked /><span>Show 4-GCM range</span></label>
-              <label class="toggle-nat"><input type="checkbox" id="futShowModels" /><span>Show individual GCMs</span></label>
+              <label class="toggle-nat" id="futCmpEnsLabel"><input type="checkbox" id="futCmpEnsToggle" checked /><span>Compare vs Ensemble Mean</span></label>
+              <label class="toggle-nat" id="futShowBothSspLabel"><input type="checkbox" id="futShowBothSsp" checked /><span>Overlay SSP2-4.5 &amp; SSP5-8.5</span></label>
+              <label class="toggle-nat"><input type="checkbox" id="futShowSpread" checked /><span>4-corner range band</span></label>
+              <label class="toggle-nat"><input type="checkbox" id="futShowModels" /><span>All 4 climate corners</span></label>
             </div>
           </div>
           <div id="futChartStatus" class="fut-chart-status hidden">Loading projection time series…</div>
@@ -240,10 +257,11 @@
         </div>
 
         <div class="all-indices-card" id="futGcmCard">
-          <h3>Individual GCM Projections (<span id="futGcmSspLabel">SSP2-4.5</span>)</h3>
+          <h3>4 Climate Storyline Corners (<span id="futGcmSspLabel">SSP2-4.5</span>)</h3>
+          <p class="table-hint">Click any storyline row to compare it against the ensemble mean on the map and chart.</p>
           <div class="table-scroll">
             <table class="indices-table">
-              <thead><tr><th>GCM Model</th><th>1985–2014</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
+              <thead><tr><th>Storyline / Model</th><th>Base</th><th>Mid (Δ)</th><th>Late (Δ)</th></tr></thead>
               <tbody id="futGcmTbody"></tbody>
             </table>
           </div>
@@ -251,8 +269,8 @@
 
         <div class="all-indices-card" id="futSeasCard">
           <h3>Seasonal Shifts (<span id="futSeasIdxLabel">TMm</span>)</h3>
-          <p class="table-hint">Ensemble mean across Winter (DJF), Pre-monsoon (MAM), Monsoon (JJAS), and Post-monsoon (ON).</p>
-          <canvas id="futSeasCanvas" width="420" height="170"></canvas>
+          <p class="table-hint" id="futSeasHint">Ensemble mean across Winter (DJF), Pre-monsoon (MAM), Monsoon (JJAS), and Post-monsoon (ON).</p>
+          <canvas id="futSeasCanvas" width="420" height="175"></canvas>
           <div class="table-scroll">
             <table class="indices-table">
               <thead><tr><th>Season</th><th>1985–2014</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
@@ -335,11 +353,9 @@
   <script src="data/palikas_climate_data.js"></script>
   <script src="data/climate_timeseries_data.js"></script>
   <script src="data/admin_boundaries.js"></script>
-  <script src="data/future_summary_data.js"></script>
-  <script src="data/future_seasonal_data.js"></script>
   <script src="app.js?v=9"></script>
   <script src="extras.js?v=14"></script>
   <script src="timeline.js?v=11"></script>
-  <script src="future.js?v=1"></script>
+  <script src="future.js?v=2"></script>
 </body>
 </html>

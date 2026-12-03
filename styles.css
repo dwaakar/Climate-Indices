@@ -404,3 +404,34 @@ body.future-mode .period-tab.active{background:#0f766e;box-shadow:0 2px 8px rgba
   .fut-kpi-grid{grid-template-columns:1fr}
   .fsum-grid-2{grid-template-columns:1fr}
 }
+
+/* Storyline Quadrant & Season Selector */
+.storyline-ens-btn{width:100%;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:.52rem .72rem;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;margin-bottom:.5rem}
+.storyline-ens-btn b{font-size:.86rem}
+.storyline-ens-btn small{font-size:.72rem;color:var(--muted)}
+.storyline-ens-btn:hover{border-color:#0f766e}
+.storyline-ens-btn.active{background:#f0fdfa;border-color:#0f766e;box-shadow:inset 3px 0 0 #0f766e}
+.storyline-sublabel{font-size:.74rem;font-weight:600;color:var(--muted);margin:.15rem 0 .35rem}
+.storyline-grid{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+.corner-btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:.45rem .58rem;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;transition:border-color .12s,background .12s}
+.corner-btn b{font-size:.8rem;display:flex;align-items:center;gap:.3rem}
+.corner-btn b::before{content:"";width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.corner-btn[data-corner="warm_wet"] b::before{background:#0284c7}
+.corner-btn[data-corner="warm_dry"] b::before{background:#dc2626}
+.corner-btn[data-corner="cold_wet"] b::before{background:#0f766e}
+.corner-btn[data-corner="cold_dry"] b::before{background:#7c3aed}
+.corner-btn small{font-size:.66rem;color:var(--muted);line-height:1.2}
+.corner-btn:hover{border-color:#0f766e}
+.corner-btn.active{background:#f0fdfa;border-color:#0f766e;box-shadow:inset 3px 0 0 #0f766e}
+.corner-btn[data-corner="warm_dry"].active{background:#fef2f2;border-color:#dc2626;box-shadow:inset 3px 0 0 #dc2626}
+.corner-btn[data-corner="warm_wet"].active{background:#f0f9ff;border-color:#0284c7;box-shadow:inset 3px 0 0 #0284c7}
+.corner-btn[data-corner="cold_wet"].active{background:#f0fdfa;border-color:#0f766e;box-shadow:inset 3px 0 0 #0f766e}
+.corner-btn[data-corner="cold_dry"].active{background:#f5f3ff;border-color:#7c3aed;box-shadow:inset 3px 0 0 #7c3aed}
+
+.season-bar{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.1fr 1fr;gap:.25rem;margin-bottom:.5rem;background:var(--page);padding:.25rem;border-radius:8px}
+.seas-tab{border:0;background:transparent;padding:.38rem .2rem;border-radius:6px;cursor:pointer;font-size:.76rem;font-weight:600;color:var(--muted)}
+.seas-tab:hover:not(:disabled){color:var(--ink);background:rgba(255,255,255,.6)}
+.seas-tab.active{background:var(--card);color:#0f766e;box-shadow:0 1px 3px rgba(21,38,46,.16)}
+.seas-tab:disabled{opacity:.4;cursor:not-allowed}
+.fut-season-note{font-size:.72rem;color:var(--muted);margin:-.25rem 0 .45rem;padding:0 .15rem}
+.corner-badge{display:inline-block;padding:.05rem .45rem;border-radius:99px;font-size:.68rem;font-weight:700;margin-right:.25rem}
