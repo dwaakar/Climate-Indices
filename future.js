@@ -1426,73 +1426,6 @@
     futRaf = requestAnimationFrame(tickFutureYear);
   }
 
-  /* ---------- National & Regime Summary Modal ---------- */
-  let activeSumTab = "annual";
-  function renderTableHTML(headers, rows) {
-    return `<div class="table-scroll"><table class="summary-table"><thead><tr>` +
-      headers.map(h => `<th>${h}</th>`).join("") +
-      `</tr></thead><tbody>` +
-      rows.map(r => `<tr>${r.map(c => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("") +
-      `</tbody></table></div>`;
-  }
-
-  function renderFutureSummaryModal() {
-    if (!FS) return;
-    const body = $("futureSummaryBody");
-    if (activeSumTab === "annual") {
-      const cleanNegZero = s => (s === "-0.0" || s === "-0.00" ? "0.0" : s);
-      const rows = FS.tables.annual_changes.map(r => [
-        `<strong>${r.Index}</strong>`, cleanNegZero(r["Observed_1985–2014"]),
-        r["SSP2-4.5_Mid_Delta"], r["SSP2-4.5_Late_Delta"], r["SSP2-4.5_Sen_perDecade"],
-        r["SSP5-8.5_Mid_Delta"], r["SSP5-8.5_Late_Delta"], r["SSP5-8.5_Sen_perDecade"]
-      ]);
-      body.innerHTML = `<p class="fsum-note">Multi-model ensemble medians and full 4-corner min–max ranges across all 753 Local Levels of Nepal relative to 1985–2014.</p>` +
-        renderTableHTML(["Index", "1985–2014", "SSP2-4.5 Mid Δ", "SSP2-4.5 Late Δ", "SSP2-4.5 Sen/dec", "SSP5-8.5 Mid Δ", "SSP5-8.5 Late Δ", "SSP5-8.5 Sen/dec"], rows);
-    } else if (activeSumTab === "seasonal") {
-      const mapSeas = list => list.map(r => [
-        `<strong>${r.Index}</strong>`, r["Observed_1985–2014"],
-        r["SSP2-4.5_Δ Monsoon (JJAS)"], r["SSP2-4.5_Δ Winter (DJF)"],
-        r["SSP5-8.5_Δ Monsoon (JJAS)"], r["SSP5-8.5_Δ Winter (DJF)"],
-        r["SSP5-8.5_Δ Pre-monsoon (MAM)"], r["SSP5-8.5_Δ Post-monsoon (ON)"]
-      ]);
-      body.innerHTML = `<p class="fsum-note">Seasonal ensemble shifts across Monsoon (JJAS), Winter (DJF), Pre-monsoon (MAM), and Post-monsoon (ON).</p>` +
-        `<h3>Late-Century (2071–2100) Seasonal Δ</h3>` +
-        renderTableHTML(["Index", "Baseline", "SSP2-4.5 JJAS", "SSP2-4.5 DJF", "SSP5-8.5 JJAS", "SSP5-8.5 DJF", "SSP5-8.5 MAM", "SSP5-8.5 ON"], mapSeas(FS.tables.seasonal_late)) +
-        `<h3>Mid-Century (2041–2070) Seasonal Δ</h3>` +
-        renderTableHTML(["Index", "Baseline", "SSP2-4.5 JJAS", "SSP2-4.5 DJF", "SSP5-8.5 JJAS", "SSP5-8.5 DJF", "SSP5-8.5 MAM", "SSP5-8.5 ON"], mapSeas(FS.tables.seasonal_mid));
-    } else if (activeSumTab === "regimes") {
-      const scenFmt = { ssp245: "SSP2-4.5", ssp585: "SSP5-8.5" };
-      const horFmt = { mid: "Mid (2041–2070)", late: "Late (2071–2100)" };
-      const sumRows = FS.regimes.transition_summary.map(r => [
-        scenFmt[r.scenario] || r.scenario.toUpperCase(), horFmt[r.horizon] || r.horizon, r.n_himalayan, r.n_midhill, r.n_terai,
-        `${r.n_llaus_transitioned} (${r.pct_transitioned}%)`, r.n_novel_nonanalog
-      ]);
-      const matBlock = (title, mat) => `<div class="fsum-panel"><h3>${title}</h3>` + renderTableHTML(mat[0], mat.slice(1)) + `</div>`;
-      const profRows = FS.regimes.profiles.filter(r => r.Method === "K-means").map(r => [
-        `<strong>${r.Regime}</strong>`, r.n_LLAUs ?? r.n_llaus, r.TMm, r.TXm, r.FD, r.PRCPTOT, r.R20mm, r.CDD, r.WSDI
-      ]);
-      body.innerHTML = `<p class="fsum-note">K-means climate regime classification (Himalayan, Mid-Hill, Terai) across 753 local levels and projected upslope regime migration.</p>` +
-        renderTableHTML(["Scenario", "Horizon", "Himalayan", "Mid-Hill", "Terai", "Transitioned LLAUs", "Novel Non-Analog"], sumRows) +
-        `<div class="fsum-grid-2">` +
-        matBlock("SSP2-4.5 Late-Century Transitions", FS.regimes.matrices.ssp245_late) +
-        matBlock("SSP5-8.5 Late-Century Transitions", FS.regimes.matrices.ssp585_late) +
-        `</div><h3>Baseline K-Means Regime Profiles (1985–2014)</h3>` +
-        renderTableHTML(["Regime", "n", "TMm (°C)", "TXm (°C)", "FD (d)", "PRCPTOT (mm)", "R20mm (d)", "CDD (d)", "WSDI (d)"], profRows);
-    } else if (activeSumTab === "agreement") {
-      const agrRows = FS.tables.model_agreement.map(r => [
-        r.Scenario, `<strong>${r.Index}</strong>`, `${r.Agree_All_4of4_pct}%`, `${r.Agree_Robust_ge3of4_pct}%`, `${r.Uncertain_lt3of4_pct}%`, r.N_LLAUs_Robust_ge3
-      ]);
-      const trRows = FS.tables.trend_robustness.map(r => [
-        r.Source, `<strong>${r.Index}</strong>`, r.Unit, r.Mean_OLS_Slope, r.Mean_Sen_Slope, `${r.MK_sig_pct}%`, `${r.OLS_MK_concordance_pct}%`, r.N_inc_MK, r.N_dec_MK
-      ]);
-      body.innerHTML = `<p class="fsum-note">Inter-model sign agreement across 4 GCMs and trend robustness comparing OLS regression vs. Mann-Kendall / Sen's slope (2015–2100).</p>` +
-        `<h3>Multi-Model Sign Agreement</h3>` +
-        renderTableHTML(["Scenario", "Index", "4/4 Agree", "≥3/4 Robust", "<3/4 Uncertain", "Robust LLAUs"], agrRows) +
-        `<h3>OLS vs. Mann-Kendall / Sen's Slope Robustness (2015–2100)</h3>` +
-        renderTableHTML(["Scenario", "Index", "Unit", "Mean OLS", "Mean Sen", "MK Sig %", "OLS-MK Concord.", "MK ↑", "MK ↓"], trRows);
-    }
-  }
-
   /* ---------- Period Switcher & Wrapping Globals ---------- */
   function setPeriod(period) {
     if (activePeriod === period) return;
@@ -1511,7 +1444,6 @@
     const obsYearBtn = document.querySelector('.mode-btn.year-toggle');
     if (obsYearBtn) obsYearBtn.classList.toggle("hidden", period === "future");
     $("futureYearToggleBtn").classList.toggle("hidden", period !== "future");
-    $("futureSummaryBtn").classList.toggle("hidden", period !== "future");
 
     if (period === "future") {
       $("brandSubtitle").textContent = "CMIP6 multi-model climate projections & 4 climate storylines across 753 local levels, 2015–2100";
@@ -2077,22 +2009,6 @@
     document.addEventListener("keydown", e => {
       if (activePeriod !== "future" || futMode !== "year" || e.target.matches("input[type=text],select,textarea")) return;
       if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); futPlaying ? stopFutureYear() : playFutureYear(); }
-    });
-
-    // Summary Modal
-    const sumModal = $("futureSummaryModal");
-    $("futureSummaryBtn").onclick = () => {
-      sumModal.classList.remove("hidden");
-      ensureFutureSummary(() => renderFutureSummaryModal());
-    };
-    $("futureSummaryClose").onclick = () => sumModal.classList.add("hidden");
-    sumModal.addEventListener("click", e => { if (e.target === sumModal) sumModal.classList.add("hidden"); });
-    document.querySelectorAll(".fsum-tab").forEach(t => {
-      t.onclick = () => {
-        activeSumTab = t.dataset.ftab;
-        document.querySelectorAll(".fsum-tab").forEach(b => b.classList.toggle("active", b.dataset.ftab === activeSumTab));
-        renderFutureSummaryModal();
-      };
     });
 
     // Future tooltips on GeoJSON layers
