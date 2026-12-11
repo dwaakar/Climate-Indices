@@ -7,7 +7,7 @@
   <title>Nepal Climate Extremes &amp; Future Atlas (1995–2100)</title>
   <link rel="stylesheet" href="vendor/leaflet.css" />
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <header class="topbar">
@@ -74,6 +74,7 @@
           <h2 id="expTitle">Total Annual Wet-Day Rainfall</h2>
           <p class="exp-what" id="expWhat"></p>
           <div class="national-stat-strip" id="natStatStrip"></div>
+          <div id="obsHotspots" class="hotspot-strip"></div>
           <details class="more">
             <summary>What do high and low values mean?</summary>
             <div class="meaning-box high-box"><h3>High or rising</h3><p id="expHigh"></p></div>
@@ -155,6 +156,7 @@
           <h2 id="futExpTitle">Annual Mean Temperature</h2>
           <p class="exp-what" id="futExpWhat"></p>
           <div class="national-stat-strip" id="futNatStatStrip"></div>
+          <div id="futHotspots" class="hotspot-strip"></div>
           <details class="more">
             <summary>What do projected shifts mean?</summary>
             <div class="meaning-box high-box"><h3>Higher / Increasing</h3><p id="futExpHigh"></p></div>
@@ -168,6 +170,12 @@
     <main class="map-container">
       <div class="map-stage">
       <div id="map"></div>
+      <div class="basemap-bar" id="basemapBar" role="group" aria-label="Map background style">
+        <button class="bmap-btn active" data-bmap="clean" title="Clean cartographic backdrop">Clean Atlas</button>
+        <button class="bmap-btn" data-bmap="studio" title="Distraction-free studio canvas">Studio</button>
+        <button class="bmap-btn" data-bmap="osm" title="OpenStreetMap roads and labels">Street</button>
+        <button class="bmap-btn" data-bmap="topo" title="Topographic terrain relief">Terrain</button>
+      </div>
       <div id="mapLegend" class="map-legend"></div>
       <div class="map-overlay-Banner" id="mapBanner">Click any area on the map to see its 30-year climate story.</div>
     </div>
@@ -215,7 +223,8 @@
             <h3 id="chartTitle">30-year trend</h3>
             <label class="toggle-nat"><input type="checkbox" id="showNatLine" checked /><span>Compare with Nepal average</span></label>
           </div>
-          <canvas id="tsCanvas" width="420" height="210"></canvas>
+          <div id="obsChartReadout" class="chart-readout"><span class="cr-hint">Hover chart to inspect annual values</span></div>
+          <div class="chart-wrap"><canvas id="tsCanvas" width="420" height="210"></canvas></div>
         </div>
 
         <div class="all-indices-card">
@@ -252,7 +261,8 @@
             </div>
           </div>
           <div id="futChartStatus" class="fut-chart-status hidden">Loading projection time series…</div>
-          <canvas id="futTsCanvas" width="420" height="230"></canvas>
+          <div id="futChartReadout" class="chart-readout"><span class="cr-hint">Hover chart to inspect annual projections</span></div>
+          <div class="chart-wrap"><canvas id="futTsCanvas" width="420" height="230"></canvas></div>
           <div class="fut-chart-legend" id="futChartLegend"></div>
         </div>
 
@@ -354,8 +364,8 @@
   <script src="data/climate_timeseries_data.js"></script>
   <script src="data/admin_boundaries.js"></script>
   <script src="app.js?v=9"></script>
-  <script src="extras.js?v=14"></script>
-  <script src="timeline.js?v=12"></script>
-  <script src="future.js?v=3"></script>
+  <script src="extras.js?v=16"></script>
+  <script src="timeline.js?v=13"></script>
+  <script src="future.js?v=6"></script>
 </body>
 </html>

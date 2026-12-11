@@ -525,9 +525,10 @@
   }
 
   /* ---------- Color Palettes & Map Coloring ---------- */
-  const PAL_WARM = ["#fde68a", "#fbbf24", "#f97316", "#dc2626", "#7f1d1d"];
-  const PAL_RAIN = ["#a3e0fe", "#58b5e5", "#008ac3", "#075987", "#002e50"];
-  const PAL_COLD = ["#e0f2fe", "#7dd3fc", "#0284c7", "#1e40af", "#172554"];
+  const PAL_WARM = ["#fde047", "#f59e0b", "#ea580c", "#dc2626", "#7f1d1d"];
+  const PAL_RAIN = ["#93c5fd", "#38bdf8", "#0284c7", "#0369a1", "#082f49"];
+  const PAL_COLD = ["#bae6fd", "#60a5fa", "#2563eb", "#1e40af", "#172554"];
+  const PAL_COLD_DROP = ["#172554", "#1d4ed8", "#3b82f6", "#93c5fd", "#dbeafe"];
 
   function getFutureColor(props) {
     if (!FS) return "#cbd5e1";
@@ -584,10 +585,10 @@
     const info = FUTURE_INDEX_KB[futIdx];
 
     if ((futMode === "d_mid" || futMode === "d_late" || futMode === "sen") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
-      const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#b91c1c" : "#0f766e";
-      const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fecaca" : "#99f6e4";
-      const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#0369a1" : "#b45309";
-      const negLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#bae6fd" : "#fde68a";
+      const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#991b1b" : "#065f46";
+      const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fca5a5" : "#6ee7b7";
+      const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#075985" : "#9a3412";
+      const negLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#7dd3fc" : "#fdba74";
       if (val >= 0) {
         return interpolateColor(posLight, posColor, Math.min(val / (Math.max(ds.maxV, 1e-6) * 0.85), 1));
       }
@@ -598,7 +599,7 @@
     if (info.cat === "temp") {
       palette = (futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "mid" || futMode === "late") ? PAL_COLD : PAL_WARM;
       if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late" || futMode === "sen")) {
-        palette = ["#1e3a8a", "#2563eb", "#60a5fa", "#bae6fd", "#f1f5f9"];
+        palette = PAL_COLD_DROP;
       }
     } else if (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") {
       palette = PAL_WARM;
@@ -694,15 +695,15 @@
     }[futMode];
 
     if ((futMode === "d_mid" || futMode === "d_late" || futMode === "sen") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
-      const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#b91c1c" : "#0f766e";
-      const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fecaca" : "#99f6e4";
-      const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#0369a1" : "#b45309";
-      const negLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#bae6fd" : "#fde68a";
+      const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#991b1b" : "#065f46";
+      const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fca5a5" : "#6ee7b7";
+      const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#075985" : "#9a3412";
+      const negLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#7dd3fc" : "#fdba74";
       leg.innerHTML = `<div class="legend-title">${info.code}${snTag} ${modeName} (${unitLabel}) · ${storyTag}</div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${posColor}"></span><span>Strong Increase (up to ${sgn(ds.maxV, 1)})</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${posLight}"></span><span>Slight Increase (&gt; 0)</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${negLight}"></span><span>Slight Decrease (&lt; 0)</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${negColor}"></span><span>Strong Decrease (down to ${fmt(ds.minV, 1)})</span></div>`;
+        <div class="legend-row" data-divbin="pos_hi"><span class="legend-swatch" style="background:${posColor}"></span><span>Strong Increase (up to ${sgn(ds.maxV, 1)})</span></div>
+        <div class="legend-row" data-divbin="pos_lo"><span class="legend-swatch" style="background:${posLight}"></span><span>Mild Increase (&gt; 0)</span></div>
+        <div class="legend-row" data-divbin="neg_lo"><span class="legend-swatch" style="background:${negLight}"></span><span>Mild Decrease (&lt; 0)</span></div>
+        <div class="legend-row" data-divbin="neg_hi"><span class="legend-swatch" style="background:${negColor}"></span><span>Strong Decrease (down to ${fmt(ds.minV, 1)})</span></div>`;
       return;
     }
 
@@ -710,7 +711,7 @@
     if (info.cat === "temp") {
       palette = (futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "mid" || futMode === "late") ? PAL_COLD : PAL_WARM;
       if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late" || futMode === "sen")) {
-        palette = ["#1e3a8a", "#2563eb", "#60a5fa", "#bae6fd", "#f1f5f9"];
+        palette = PAL_COLD_DROP;
       }
     } else if (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") {
       palette = PAL_WARM;
@@ -827,6 +828,7 @@
 
     $("futUnitToggleRow").classList.toggle("hidden", !(info.hasPct && (futMode === "d_mid" || futMode === "d_late")));
     $("futRegimePeriodRow").classList.toggle("hidden", futMode !== "regime");
+    renderFutureHotspots();
 
     if (!FS) {
       $("futNatStatStrip").innerHTML = "Loading national statistics…";
@@ -943,12 +945,12 @@
       $("futKpiMid").textContent = `${fmt(st.mid)} ${info.unit}`;
       $("futKpiMidSub").textContent = st.isCorner
         ? `Δ ${sgn(st.d_mid)} (Ens Δ: ${sgn(st.ens_d_mid)})`
-        : `Δ ${sgn(st.d_mid)} (${fmt(st.mid_min)}–${fmt(st.mid_max)})`;
+        : `Δ ${sgn(st.d_mid)} (${fmt(st.mid_min)} to ${fmt(st.mid_max)})`;
 
       $("futKpiLate").textContent = `${fmt(st.late)} ${info.unit}`;
       $("futKpiLateSub").textContent = st.isCorner
         ? `Δ ${sgn(st.d_late)} (Ens Δ: ${sgn(st.ens_d_late)})`
-        : `Δ ${sgn(st.d_late)} (${fmt(st.late_min)}–${fmt(st.late_max)})`;
+        : `Δ ${sgn(st.d_late)} (${fmt(st.late_min)} to ${fmt(st.late_max)})`;
 
       $("futKpiTrend").textContent = `${sgn(st.sen, 2)} ${info.slopeUnit}`;
       $("futKpiTrendSub").textContent = st.isCorner
@@ -1124,6 +1126,11 @@
       }
       if (showSpread) legHtml += `<span class="fut-leg-item"><span class="fut-leg-band" style="background:rgba(100,116,139,0.2)"></span>4-Corner Range</span>`;
       legEl.innerHTML = legHtml;
+      saveFutChartHoverState(canvas, ctx, dpr, w, h, pad, pw, ph, years, xPos, yPos, [
+        { label: cMeta.label, color: cMeta.color, arr: modelsArr[cMeta.idx] },
+        ...(cmpEns ? [{ label: "Ens. Mean", color: "#0f172a", arr: mean }] : []),
+        ...(showBothSsp && !cmpEns ? [{ label: `${cMeta.label} (${activeSsp === "ssp245" ? "SSP5-8.5" : "SSP2-4.5"})`, color: "#64748b", arr: statsBySsp[activeSsp === "ssp245" ? "ssp585" : "ssp245"].modelsArr[cMeta.idx] }] : [])
+      ], mn, mx, FUTURE_INDEX_KB[idx].unit);
       return;
     }
 
@@ -1148,6 +1155,13 @@
       return `<span class="fut-leg-item"><span class="fut-leg-swatch" style="background:${c.line}"></span>${lbl} Ensemble Mean</span>` +
         (showSpread ? `<span class="fut-leg-item"><span class="fut-leg-band" style="background:${c.fill}"></span>${lbl} 4-Corner Range</span>` : "");
     }).join("") + `<span class="fut-leg-item" style="margin-left:auto">Shaded left: 1985–2014 Hist</span>`;
+
+    const activeStats = statsBySsp[activeSsp];
+    saveFutChartHoverState(
+      canvas, ctx, dpr, w, h, pad, pw, ph, years, xPos, yPos,
+      sspsToDraw.map(ssp => ({ label: ssp === "ssp245" ? "SSP2-4.5" : "SSP5-8.5", color: sspColors[ssp].line, arr: statsBySsp[ssp].mean })),
+      activeStats?.mn, activeStats?.mx, FUTURE_INDEX_KB[idx].unit
+    );
   }
 
   function renderCornerTable(pid, idx, sn, payload) {
@@ -1528,7 +1542,299 @@
     setTimeout(() => { map.invalidateSize(); if (window.__refitIfNation) window.__refitIfNation(); }, 30);
   }
 
+  /* ---------- Hotspots, Interactive Legend Filter, Chart Crosshairs & Basemaps ---------- */
+  function renderHotspotChips(containerId, hiFeat, hiTxt, loFeat, loTxt) {
+    const box = $(containerId);
+    if (!box) return;
+    if (!hiFeat || !loFeat) { box.innerHTML = ""; return; }
+    box.innerHTML =
+      `<button type="button" class="hotspot-chip hs-hi" data-pid="${hiFeat.properties.id}" title="Jump to highest local level">` +
+      `<span class="hs-tag">▲ Highest</span><span><strong>${hiFeat.properties.name}</strong> (${hiTxt})</span></button>` +
+      `<button type="button" class="hotspot-chip hs-lo" data-pid="${loFeat.properties.id}" title="Jump to lowest local level">` +
+      `<span class="hs-tag">▼ Lowest</span><span><strong>${loFeat.properties.name}</strong> (${loTxt})</span></button>`;
+    box.querySelectorAll(".hotspot-chip").forEach(btn => {
+      btn.onclick = () => {
+        const pid = Number(btn.dataset.pid);
+        if (window.__jumpToPalika) window.__jumpToPalika(pid);
+        else selectPalika(pid, true);
+      };
+    });
+  }
+
+  function renderObservedHotspots() {
+    const box = $("obsHotspots");
+    if (!box || typeof INDEX_KB === "undefined") return;
+    const info = INDEX_KB[activeIndex];
+    if (!info) return;
+    const useSlope = activeMode === "slope" || activeMode === "sig";
+    let hiF = null, hiV = -Infinity, loF = null, loV = Infinity;
+    geoData.features.forEach(f => {
+      const v = useSlope ? f.properties.trends[activeIndex]?.slope : f.properties.means[activeIndex];
+      if (v == null || isNaN(v)) return;
+      if (v > hiV) { hiV = v; hiF = f; }
+      if (v < loV) { loV = v; loF = f; }
+    });
+    const unit = useSlope ? info.slopeUnit : info.unit;
+    const fVal = v => (useSlope ? sgn(v, 2) : fmt(v, 1)) + " " + unit;
+    renderHotspotChips("obsHotspots", hiF, fVal(hiV), loF, fVal(loV));
+  }
+
+  function renderFutureHotspots() {
+    const box = $("futHotspots");
+    if (!box) return;
+    if (!FS || futMode === "regime" || futMode === "agree" || futMode === "year") {
+      box.innerHTML = "";
+      return;
+    }
+    const info = FUTURE_INDEX_KB[futIdx];
+    const usePct = futPct && info.hasPct && (futMode === "d_mid" || futMode === "d_late");
+    const unit = futMode === "sen" ? info.slopeUnit : (usePct ? "%" : info.unit);
+    const isSigned = futMode === "d_mid" || futMode === "d_late" || futMode === "sen";
+    let hiF = null, hiV = -Infinity, loF = null, loV = Infinity;
+    for (let i = 0; i < geoData.features.length; i++) {
+      const f = geoData.features[i];
+      const v = getMapMetricValue(f.properties.id);
+      if (v == null || isNaN(v)) continue;
+      if (v > hiV) { hiV = v; hiF = f; }
+      if (v < loV) { loV = v; loF = f; }
+    }
+    if (!hiF || !loF) { box.innerHTML = ""; return; }
+    const fVal = v => (isSigned ? sgn(v, 2) : fmt(v, 1)) + " " + unit;
+    renderHotspotChips("futHotspots", hiF, fVal(hiV), loF, fVal(loV));
+  }
+
+  function normRgb(col) {
+    if (!col) return "";
+    const d = normRgb._el || (normRgb._el = document.createElement("span"));
+    d.style.color = "";
+    d.style.color = col;
+    return d.style.color.replace(/\s+/g, "");
+  }
+
+  let activeLegRowIdx = -1;
+  function wireInteractiveLegend() {
+    const leg = $("mapLegend");
+    if (!leg) return;
+    leg.querySelectorAll(".legend-hint,.legend-filter-note").forEach(e => e.remove());
+    const isAnimYear = (activePeriod === "future" && futMode === "year") || (activePeriod === "observed" && activeMode === "year");
+    if (isAnimYear) return;
+    const rows = [...leg.querySelectorAll(".legend-row")];
+    if (!rows.length) return;
+
+    const hintEl = document.createElement("div");
+    hintEl.className = "legend-hint";
+    hintEl.textContent = "Click a colour row to isolate areas on map";
+    leg.appendChild(hintEl);
+
+    function applyRowFilter(ri) {
+      const prevNote = leg.querySelector(".legend-filter-note");
+      if (prevNote) prevNote.remove();
+      if (ri < 0 || ri === activeLegRowIdx) {
+        activeLegRowIdx = -1;
+        window.__activeLegendFilter = null;
+        rows.forEach(r => { r.classList.remove("selected", "dimmed"); });
+        hintEl.classList.remove("hidden");
+        if (geojsonLayer) geojsonLayer.setStyle(styleFeature);
+        return;
+      }
+      activeLegRowIdx = ri;
+      hintEl.classList.add("hidden");
+      rows.forEach((r, idx) => {
+        r.classList.toggle("selected", idx === ri);
+        r.classList.toggle("dimmed", idx !== ri);
+      });
+      const row = rows[ri];
+      const divBin = row.dataset.divbin;
+      const swatchBg = normRgb(row.querySelector(".legend-swatch")?.style.backgroundColor || row.querySelector(".legend-swatch")?.style.background);
+
+      if (activePeriod === "observed" && activeMode === "slope") {
+        const slopes = geoData.features.map(f => f.properties.trends[activeIndex]?.slope || 0);
+        const maxPos = Math.max(...slopes, 0.001), minNeg = Math.min(...slopes, -0.001);
+        window.__activeLegendFilter = (_col, p) => {
+          const s = p.trends[activeIndex]?.slope || 0;
+          if (ri === 0) return s >= maxPos * 0.325;
+          if (ri === 1) return s >= 0 && s < maxPos * 0.325;
+          if (ri === 2) return s < 0 && s > minNeg * 0.325;
+          return s <= minNeg * 0.325;
+        };
+      } else if (divBin) {
+        const ds = getActiveDistStats();
+        window.__activeLegendFilter = (_col, p) => {
+          const v = getMapMetricValue(p.id);
+          if (v == null || !ds) return false;
+          if (divBin === "pos_hi") return v >= ds.maxV * 0.425;
+          if (divBin === "pos_lo") return v >= 0 && v < ds.maxV * 0.425;
+          if (divBin === "neg_lo") return v < 0 && v > ds.minV * 0.425;
+          return v <= ds.minV * 0.425;
+        };
+      } else {
+        window.__activeLegendFilter = col => normRgb(col) === swatchBg;
+      }
+
+      let matchCnt = 0;
+      geojsonLayer.eachLayer(l => {
+        const p = l.feature.properties;
+        const c = getFeatureColor(p);
+        if (window.__activeLegendFilter(c, p)) matchCnt++;
+      });
+      geojsonLayer.setStyle(styleFeature);
+
+      const note = document.createElement("div");
+      note.className = "legend-filter-note";
+      note.innerHTML = `<span>Showing ${matchCnt} of 753 local levels</span><button type="button">Show all</button>`;
+      note.querySelector("button").onclick = ev => { ev.stopPropagation(); applyRowFilter(-1); };
+      leg.appendChild(note);
+    }
+
+    rows.forEach((r, ri) => {
+      r.onclick = ev => { ev.stopPropagation(); applyRowFilter(ri); };
+    });
+  }
+
+  let futChartHover = null;
+  function saveFutChartHoverState(canvas, ctx, dpr, w, h, pad, pw, ph, years, xPos, yPos, seriesList, mnArr, mxArr, unit) {
+    try {
+      const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      futChartHover = { canvas, ctx, dpr, w, h, pad, pw, ph, years, xPos, yPos, seriesList, mnArr, mxArr, unit, snap };
+    } catch (e) { futChartHover = null; }
+    const ro = $("futChartReadout");
+    if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual projections (1985–2100)</span>`;
+  }
+
+  let obsChartHover = null;
+  function captureObsChartHoverState(pid, idxCode) {
+    const canvas = $("tsCanvas");
+    if (!canvas || typeof tsData === "undefined" || typeof INDEX_KB === "undefined") return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const ctx = canvas.getContext("2d");
+    const years = tsData.years;
+    const yVals = tsData.palika_timeseries[pid]?.[idxCode];
+    const natVals = tsData.national_yearly[idxCode];
+    if (!yVals) return;
+    const showNat = $("showNatLine").checked;
+    const allPlotVals = showNat ? [...yVals, ...natVals] : [...yVals];
+    let minY = Math.min(...allPlotVals), maxY = Math.max(...allPlotVals);
+    if (maxY === minY) { maxY += 1; minY -= 1; }
+    const padY = (maxY - minY) * 0.12;
+    minY -= padY; maxY += padY;
+    const pad = { top: 14, right: 16, bottom: 26, left: 46 };
+    const pw = rect.width - pad.left - pad.right, ph = rect.height - pad.top - pad.bottom;
+    const xPos = i => pad.left + (i / (years.length - 1)) * pw;
+    const yPos = v => pad.top + ph - ((v - minY) / (maxY - minY)) * ph;
+    const feat = geoData.features.find(f => f.properties.id === Number(pid));
+    const pName = feat ? feat.properties.name : "Local level";
+    try {
+      const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const series = [{ label: pName, color: "#0284c7", arr: yVals }];
+      if (showNat) series.push({ label: "Nepal Avg", color: "#64748b", arr: natVals });
+      obsChartHover = { canvas, ctx, w: rect.width, h: rect.height, pad, pw, ph, years, xPos, yPos, seriesList: series, unit: INDEX_KB[idxCode].unit, snap };
+    } catch (e) { obsChartHover = null; }
+    const ro = $("obsChartReadout");
+    if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual values (1995–2024)</span>`;
+  }
+
+  function bindCanvasCrosshair(canvasId, readoutId, getState, onYearClick) {
+    const cv = $(canvasId);
+    if (!cv) return;
+    cv.style.cursor = "crosshair";
+    cv.addEventListener("mousemove", ev => {
+      const st = getState();
+      if (!st || !st.snap) return;
+      const rect = cv.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const rel = Math.max(0, Math.min(1, (mx - st.pad.left) / (st.pw || 1)));
+      const idx = Math.round(rel * (st.years.length - 1));
+      const x = st.xPos(idx);
+      const ctx = st.ctx;
+      ctx.putImageData(st.snap, 0, 0);
+      ctx.save();
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, st.pad.top);
+      ctx.lineTo(x, st.pad.top + st.ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const parts = [`<strong>${st.years[idx]}</strong>`];
+      st.seriesList.forEach(s => {
+        const v = s.arr[idx];
+        if (v == null) return;
+        const y = st.yPos(v);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = s.color;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+        parts.push(`<span style="color:${s.color};font-weight:600">${s.label}: ${fmt(v)} ${st.unit}</span>`);
+      });
+      if (st.mnArr && st.mxArr && st.mnArr[idx] != null && st.mxArr[idx] != null) {
+        parts.push(`<span style="color:var(--muted)">Range: ${fmt(st.mnArr[idx])} to ${fmt(st.mxArr[idx])}</span>`);
+      }
+      ctx.restore();
+      const ro = $(readoutId);
+      if (ro) ro.innerHTML = parts.join(" · ");
+    });
+    cv.addEventListener("mouseleave", () => {
+      const st = getState();
+      if (st && st.snap) st.ctx.putImageData(st.snap, 0, 0);
+      const ro = $(readoutId);
+      if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual values</span>`;
+    });
+    if (onYearClick) {
+      cv.addEventListener("click", ev => {
+        const st = getState();
+        if (!st) return;
+        const rect = cv.getBoundingClientRect();
+        const rel = Math.max(0, Math.min(1, (ev.clientX - rect.left - st.pad.left) / (st.pw || 1)));
+        onYearClick(Math.round(rel * (st.years.length - 1)));
+      });
+    }
+  }
+
+  function setupBasemapBar() {
+    const bar = $("basemapBar");
+    if (!bar || typeof map === "undefined") return;
+    let osmLayer = null, topoLayer = null;
+    map.eachLayer(l => {
+      if (l._url && l._url.includes("openstreetmap.org")) osmLayer = l;
+      if (l._url && l._url.includes("opentopomap.org")) topoLayer = l;
+    });
+    if (!osmLayer) {
+      osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+      });
+    }
+    if (!topoLayer) {
+      topoLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        maxZoom: 17, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap"
+      });
+    }
+    const setBase = mode => {
+      [osmLayer, topoLayer].forEach(l => { if (l && map.hasLayer(l)) map.removeLayer(l); });
+      const mapEl = $("map");
+      mapEl.classList.toggle("studio-bg", mode === "studio");
+      mapEl.classList.toggle("clean-bg", mode === "clean");
+      if ((mode === "clean" || mode === "osm") && osmLayer) osmLayer.addTo(map);
+      else if (mode === "topo" && topoLayer) topoLayer.addTo(map);
+      bar.querySelectorAll(".bmap-btn").forEach(b => b.classList.toggle("active", b.dataset.bmap === mode));
+    };
+    bar.querySelectorAll(".bmap-btn").forEach(b => {
+      b.onclick = () => setBase(b.dataset.bmap);
+    });
+    setBase("clean");
+  }
+
   // Wrap globals cleanly
+  const _origUpdateExplainer = updateExplainerCard;
+  updateExplainerCard = function () {
+    _origUpdateExplainer();
+    renderObservedHotspots();
+  };
+
   const _origGetFeatureColor = getFeatureColor;
   getFeatureColor = function (props) {
     return activePeriod === "future" ? getFutureColor(props) : _origGetFeatureColor(props);
@@ -1536,19 +1842,27 @@
 
   const _origUpdateLegend = updateLegend;
   updateLegend = function () {
-    return activePeriod === "future" ? updateFutureLegend() : _origUpdateLegend();
+    if (activePeriod === "future") updateFutureLegend();
+    else _origUpdateLegend();
+    wireInteractiveLegend();
   };
 
   const _origUpdateMapStyles = updateMapStyles;
   updateMapStyles = function () {
+    activeLegRowIdx = -1;
+    window.__activeLegendFilter = null;
     _origUpdateMapStyles();
     if (activePeriod === "future") syncFutureYearBar();
+    else renderObservedHotspots();
   };
 
   const _origDrawTS = drawTimeSeriesChart;
   drawTimeSeriesChart = function (pid, idxCode) {
     if (activePeriod === "future") renderFutureInspector(pid);
-    else _origDrawTS(pid, idxCode);
+    else {
+      _origDrawTS(pid, idxCode);
+      captureObsChartHoverState(pid, idxCode);
+    }
   };
 
   /* ---------- Future Compare Modal Support ---------- */
@@ -1658,6 +1972,15 @@
 
   /* ---------- Event Wiring ---------- */
   window.addEventListener("DOMContentLoaded", () => {
+    setupBasemapBar();
+    renderObservedHotspots();
+    wireInteractiveLegend();
+    captureObsChartHoverState(selectedPalikaId, activeIndex);
+    bindCanvasCrosshair("futTsCanvas", "futChartReadout", () => futChartHover, yrIdx => {
+      if (futMode === "year") setFutureYearPos(yrIdx);
+    });
+    bindCanvasCrosshair("tsCanvas", "obsChartReadout", () => obsChartHover);
+
     // Background idle preload of Future summary so switching tabs is instantaneous without delaying Observed boot
     const bgPreload = () => ensureFutureSummary();
     if (window.requestIdleCallback) requestIdleCallback(bgPreload, { timeout: 1500 });

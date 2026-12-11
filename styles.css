@@ -440,3 +440,46 @@ body.future-mode .period-tab.active{background:#0f766e;box-shadow:0 2px 8px rgba
 .seas-tab:disabled{opacity:.4;cursor:not-allowed}
 .fut-season-note{font-size:.72rem;color:var(--muted);margin:-.25rem 0 .45rem;padding:0 .15rem}
 .corner-badge{display:inline-block;padding:.05rem .45rem;border-radius:99px;font-size:.68rem;font-weight:700;margin-right:.25rem}
+
+/* ===== v17 Beautification & Interactive Atlas Upgrades ===== */
+#map{background:#dfe8ee;transition:background .2s ease}
+#map.studio-bg{background:radial-gradient(circle at 50% 45%, #f4f8fa 0%, #dce6ed 100%)}
+#map.clean-bg .leaflet-tile-pane{filter:grayscale(.78) brightness(1.06) contrast(.88)}
+.map-legend{background:rgba(255,255,255,.94);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(15,23,42,.12);border:1px solid rgba(203,213,225,.9)}
+.map-overlay-Banner{background:rgba(21,38,46,.9);backdrop-filter:blur(6px)}
+.legend-row{padding:.18rem .32rem;margin:.08rem -.32rem;border-radius:6px;cursor:pointer;transition:background .12s,opacity .15s}
+.legend-row:hover{background:rgba(15,118,110,.08)}
+.legend-row.dimmed{opacity:.38}
+.legend-row.selected{background:var(--accent-soft);font-weight:700;box-shadow:inset 2px 0 0 var(--accent)}
+.legend-filter-note{margin-top:.4rem;padding-top:.35rem;border-top:1px dashed var(--line);font-size:.7rem;color:var(--accent);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:.4rem}
+.legend-filter-note button{border:0;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:.08rem .45rem;font-size:.68rem;font-weight:700;cursor:pointer}
+.legend-hint{font-size:.66rem;color:var(--muted);margin-top:.28rem}
+
+/* Floating Basemap Switcher Pill */
+.basemap-bar{position:absolute;bottom:28px;right:12px;z-index:950;display:inline-flex;gap:2px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);padding:3px;border-radius:10px;border:1px solid rgba(203,213,225,.95);box-shadow:0 4px 14px rgba(15,23,42,.12);transition:right .25s ease}
+body.inspector-open .basemap-bar{top:12px;bottom:auto;right:calc(min(420px,92vw) + 12px)}
+.bmap-btn{border:0;background:transparent;padding:.28rem .58rem;border-radius:7px;font-size:.73rem;font-weight:600;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
+.bmap-btn:hover{color:var(--ink);background:rgba(241,245,249,.9)}
+.bmap-btn.active{background:var(--ink);color:#fff}
+.leaflet-top.leaflet-right .leaflet-control-layers{display:none}
+
+/* Hotspot Quick-Jump Chips */
+.hotspot-strip{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.55rem;padding-top:.5rem;border-top:1px solid var(--line)}
+.hotspot-chip{display:inline-flex;align-items:center;gap:.28rem;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:.18rem .55rem;font-size:.72rem;cursor:pointer;transition:border-color .12s,transform .1s,box-shadow .12s;max-width:100%;text-align:left}
+.hotspot-chip:hover{border-color:var(--accent);box-shadow:0 2px 6px rgba(15,23,42,.08);transform:translateY(-1px)}
+.hotspot-chip .hs-tag{font-weight:700;font-size:.66rem;text-transform:uppercase;letter-spacing:.02em}
+.hotspot-chip.hs-hi .hs-tag{color:#b91c1c}
+.hotspot-chip.hs-lo .hs-tag{color:#0369a1}
+
+/* Chart Hover Crosshair Readout & Card Polish */
+.chart-wrap{position:relative}
+.chart-readout{font-size:.75rem;color:var(--ink);background:#f8fafc;border:1px solid var(--line);border-radius:7px;padding:.28rem .55rem;margin-bottom:.35rem;min-height:1.65rem;display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .65rem;font-variant-numeric:tabular-nums}
+.chart-readout .cr-hint{color:var(--muted);font-style:italic}
+.kpi-card{background:linear-gradient(180deg,#ffffff 0%,#f8fbfc 100%);box-shadow:0 1px 3px rgba(15,23,42,.04);border-top:3px solid var(--accent)}
+body.future-mode .kpi-card{border-top-color:#0f766e}
+.index-pill,.mode-btn,.fut-mode-btn{transition:border-color .12s,background .12s,box-shadow .12s}
+
+@media (max-width:760px), (max-height:520px){
+  .basemap-bar{top:10px;bottom:auto;right:10px!important;padding:2px}
+  .bmap-btn{padding:.22rem .42rem;font-size:.68rem}
+}

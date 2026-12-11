@@ -54,10 +54,47 @@
   const baseStyle = styleFeature;
   styleFeature = function (f) {
     const p = f.properties, v = vis(p);
-    const dark = false;
-    if (v === "full") { const s = baseStyle(f); if (dark) s.color = s.weight > 2 ? "#ffffff" : "#8aa0ab"; s.fill = true; s.stroke = true; return s; }
-    if (v === "ghost") return { fill: true, stroke: true, fillColor: "#94a3b8", fillOpacity: dark ? 0.22 : 0.14, color: "#94a3b8", weight: 0.5, opacity: 0.7 };
-    return { fill: false, stroke: false, fillOpacity: 0, opacity: 0 };
+    const s = baseStyle(f);
+    if (v === "full") {
+      const isSel = document.body.classList.contains("inspector-open") && (S.lvl === "palika" ? p.id === S.pal : p.id === selectedPalikaId);
+      const legFilter = window.__activeLegendFilter;
+      const matchesLeg = !legFilter || legFilter(s.fillColor, p);
+      return {
+        fill: true,
+        stroke: true,
+        fillColor: s.fillColor,
+        fillOpacity: matchesLeg ? 0.96 : 0.14,
+        color: isSel ? "#0f172a" : (matchesLeg ? "rgba(15,23,42,0.44)" : "rgba(100,116,139,0.25)"),
+        weight: isSel ? 3.0 : (matchesLeg ? 0.75 : 0.4),
+        opacity: 1,
+        lineJoin: "round",
+        lineCap: "round"
+      };
+    }
+    if (v === "ghost") {
+      return {
+        fill: true,
+        stroke: true,
+        fillColor: s.fillColor,
+        fillOpacity: 0.45,
+        color: "rgba(51,65,85,0.55)",
+        weight: 0.55,
+        opacity: 0.85,
+        lineJoin: "round",
+        lineCap: "round"
+      };
+    }
+    return {
+      fill: true,
+      stroke: true,
+      fillColor: "#cbd5e1",
+      fillOpacity: 0.2,
+      color: "#94a3b8",
+      weight: 0.35,
+      opacity: 0.45,
+      lineJoin: "round",
+      lineCap: "round"
+    };
   };
 
   /* ---------- aggregation for district / province / Nepal ---------- */
@@ -123,6 +160,7 @@
     refresh(); fit(q => q.id === id, 11, true);
     updateCmpBtn();
   }
+  window.__jumpToPalika = goPal;
   selectPalika = function (id, zoomTo) {
     if (!zoomTo) { origSelect(id, false); renderLevels(); updateCmpBtn(); return; }
     const p = byId[id].properties;
@@ -367,6 +405,11 @@
   /* ---------- init ---------- */
   window.addEventListener("DOMContentLoaded", () => {
     geojsonLayer.eachLayer(l => (layerById[l.feature.properties.id] = l));
+    const nepalUnderlay = L.geoJSON(AB.provinces, {
+      style: () => ({ fill: true, fillColor: "#cbd5e1", fillOpacity: 0.85, stroke: false, interactive: false }),
+      interactive: false
+    }).addTo(map);
+    nepalUnderlay.bringToBack();
     provOutline = L.geoJSON(AB.provinces, { style: provStyle, interactive: false }).addTo(map);
     distOutline = L.geoJSON(AB.districts, { style: distStyle, interactive: false }).addTo(map);
     $("provSel").onchange = e => (e.target.value ? goProv(Number(e.target.value)) : goNation());
