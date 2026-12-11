@@ -172,9 +172,10 @@
   let futRegHorizon = "late";
 
   // Animation state
-  let futYearPos = 0, futPlaying = false, futRaf = 0, futLastT = 0, futLastPaint = 0;
+  let futYearPos = 0, futPlaying = false, futRaf = 0, futLastT = 0, futLastPaint = 0, futHoveredLayer = null;
   const futYearStatsCache = {};
   const distStatsCache = {};
+  const cornerSlopeCache = {};
 
   // Compare modal state
   let obsOpenCmp = null;
@@ -256,13 +257,84 @@
 
   function fmt(v, dec = 2) {
     if (v == null || isNaN(v)) return "—";
-    if (Math.abs(v) >= 1000) return Number(v).toFixed(0);
-    if (Math.abs(v) >= 100) return Number(v).toFixed(1);
-    return Number(v).toFixed(dec);
+    let n = Number(v);
+    const effDec = Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 100 ? 1 : dec;
+    if (Math.abs(n) < 0.5 * Math.pow(10, -effDec)) n = 0;
+    return n.toFixed(effDec);
   }
   function sgn(v, dec = 2) {
     if (v == null || isNaN(v)) return "—";
-    return (v >= 0 ? "+" : "") + fmt(v, dec);
+    let n = Number(v);
+    const effDec = Math.abs(n) >= 1000 ? 0 : Math.abs(n) >= 100 ? 1 : dec;
+    if (Math.abs(n) < 0.5 * Math.pow(10, -effDec)) n = 0;
+    return (n >= 0 ? "+" : "") + n.toFixed(effDec);
+  }
+  function autoDec(breaks) {
+    const diffs = [];
+    for (let i = 1; i < breaks.length; i++) {
+      const d = Math.abs(breaks[i] - breaks[i - 1]);
+      if (d > 1e-9) diffs.push(d);
+    }
+    if (!diffs.length) return 2;
+    const minD = Math.min(...diffs);
+    if (minD < 0.02) return 3;
+    if (minD < 0.15) return 2;
+    if (Math.max(...breaks.map(Math.abs)) >= 100) return 0;
+    return 1;
+  }
+  function distinctBreaks(vals, probs) {
+    let b = getQuantiles(vals, probs);
+    const hasDup = b.some((v, i) => i > 0 && Math.abs(v - b[i - 1]) < 1e-6);
+    if (hasDup) {
+      const uniq = [...new Set(vals.map(v => Math.round(v * 1e4) / 1e4))].sort((a, c) => a - c);
+      if (uniq.length >= probs.length + 1) {
+        b = getQuantiles(uniq, probs);
+      } else {
+        const lo = uniq[0], hi = uniq[uniq.length - 1];
+        if (hi > lo) b = probs.map(p => lo + (hi - lo) * p);
+      }
+    }
+    return b;
+  }
+  function buildScale(vals) {
+    if (!vals.length) return null;
+    const minV = Math.min(...vals), maxV = Math.max(...vals);
+    const zeroCount = vals.filter(v => Math.abs(v) < 1e-6).length;
+    if (zeroCount / vals.length >= 0.25 && maxV > 1e-6 && minV >= -1e-6) {
+      const posVals = vals.filter(v => v > 1e-6);
+      if (posVals.length) {
+        const pq = distinctBreaks(posVals, [0.25, 0.5, 0.75, 0.95]);
+        return { minV, maxV, zeroInflated: true, stops: [0, pq[0], pq[1], pq[2], pq[3]], breaks: [0, pq[0], pq[1], pq[2]] };
+      }
+    }
+    if (zeroCount / vals.length >= 0.25 && minV < -1e-6 && maxV <= 1e-6) {
+      const negVals = vals.filter(v => v < -1e-6);
+      if (negVals.length) {
+        const nq = distinctBreaks(negVals, [0.05, 0.25, 0.5, 0.75]);
+        return { minV, maxV, negZeroInflated: true, stops: [nq[0], nq[1], nq[2], nq[3], 0], breaks: [nq[1], nq[2], nq[3], 0] };
+      }
+    }
+    const br = distinctBreaks(vals, [0.2, 0.4, 0.6, 0.8]);
+    const st = distinctBreaks(vals, [0.1, 0.3, 0.5, 0.7, 0.9]);
+    return { minV, maxV, zeroInflated: false, stops: st, breaks: br };
+  }
+  function getCornerSlopeDec(pidS, ssp, idx, cIdx) {
+    const key = `${idx}|${ssp}|${cIdx}|${pidS}`;
+    if (cornerSlopeCache[key] !== undefined) return cornerSlopeCache[key];
+    const pack = tsCache[idx + "|ANNUAL"];
+    const arr = pack?.ts?.[pidS]?.[ssp]?.[cIdx];
+    if (!arr || !pack.years) return null;
+    const pts = [];
+    for (let i = 0; i < pack.years.length; i++) {
+      if (pack.years[i] >= 2015 && arr[i] != null) pts.push([pack.years[i], arr[i]]);
+    }
+    if (pts.length < 10) return (cornerSlopeCache[key] = null);
+    let sx = 0, sy = 0;
+    for (let i = 0; i < pts.length; i++) { sx += pts[i][0]; sy += pts[i][1]; }
+    const mx = sx / pts.length, my = sy / pts.length;
+    let num = 0, den = 0;
+    for (let i = 0; i < pts.length; i++) { num += (pts[i][0] - mx) * (pts[i][1] - my); den += (pts[i][0] - mx) ** 2; }
+    return (cornerSlopeCache[key] = den ? (num / den) * 10 : 0);
   }
   function activeModelName(corner = activeCorner, ssp = activeSsp) {
     if (corner === "ensemble") return "Ensemble Mean";
@@ -347,11 +419,13 @@
           const dm = m - h, dl = l - h;
           const dmp = Math.abs(h) > 1e-6 ? (dm / Math.abs(h)) * 100 : 0;
           const dlp = Math.abs(h) > 1e-6 ? (dl / Math.abs(h)) * 100 : 0;
+          const cSlope = getCornerSlopeDec(pidS, ssp, idx, cIdx);
           return {
             ...base,
             hist: h, mid: m, mid_min: m, mid_max: m,
             late: l, late_min: l, late_max: l,
             d_mid: dm, d_mid_pct: dmp, d_late: dl, d_late_pct: dlp,
+            sen: cSlope != null ? cSlope : base.sen,
             isCorner: true
           };
         }
@@ -386,9 +460,9 @@
       if (v != null && !isNaN(v)) vals.push(v);
     }
     if (!vals.length) return null;
-    const minV = Math.min(...vals), maxV = Math.max(...vals);
-    const [q20, q40, q60, q80] = getQuantiles(vals, [0.2, 0.4, 0.6, 0.8]);
-    return (distStatsCache[key] = { minV, maxV, q20, q40, q60, q80 });
+    const sc = buildScale(vals);
+    if (!sc) return null;
+    return (distStatsCache[key] = { ...sc, q20: sc.breaks[0], q40: sc.breaks[1], q60: sc.breaks[2], q80: sc.breaks[3] });
   }
 
   /* ---------- Year-by-Year Value & Stats ---------- */
@@ -399,9 +473,6 @@
     const seriesList = pack.ts[String(pid)]?.[activeSsp];
     if (!seriesList || !seriesList.length) return null;
     const N = pack.years.length;
-    const i = Math.min(N - 1, Math.floor(pos));
-    const i2 = Math.min(N - 1, i + 1);
-    const f = pos - i;
     const cIdx = activeCorner === "ensemble" ? -1 : CORNER_INFO[activeCorner].idx;
     const valAt = k => {
       if (cIdx >= 0) return seriesList[cIdx][k];
@@ -412,9 +483,17 @@
       }
       return cnt ? sum / cnt : null;
     };
+    const rounded = Math.round(pos);
+    if (Math.abs(pos - rounded) < 0.02) {
+      return valAt(Math.max(0, Math.min(N - 1, rounded)));
+    }
+    const i = Math.min(N - 1, Math.floor(pos));
+    const i2 = Math.min(N - 1, i + 1);
+    const f = pos - i;
     const v1 = valAt(i), v2 = valAt(i2);
-    if (v1 == null) return v2;
-    if (v2 == null) return v1;
+    if (v1 == null && v2 == null) return null;
+    if (v1 == null) return f > 0.5 ? v2 : null;
+    if (v2 == null) return f < 0.5 ? v1 : null;
     return v1 + (v2 - v1) * f;
   }
 
@@ -442,8 +521,7 @@
         }
       }
     });
-    const q = getQuantiles(vals, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]);
-    return (futYearStatsCache[cacheKey] = { stops: [q[0], q[2], q[4], q[6], q[8]], breaks: [q[1], q[3], q[5], q[7]] });
+    return (futYearStatsCache[cacheKey] = buildScale(vals));
   }
 
   /* ---------- Color Palettes & Map Coloring ---------- */
@@ -489,9 +567,13 @@
       if (!ys) return "#e2e8f0";
       const info = FUTURE_INDEX_KB[futIdx];
       const pl = info.cat === "temp" || futIdx === "CDD" || futIdx === "SPEI12_drought_pct" ? PAL_WARM : PAL_RAIN;
+      if (ys.zeroInflated && v <= 1e-6) return pl[0];
       if (v <= ys.stops[0]) return pl[0];
       for (let k = 1; k < 5; k++) {
-        if (v <= ys.stops[k]) return interpolateColor(pl[k - 1], pl[k], (v - ys.stops[k - 1]) / (ys.stops[k] - ys.stops[k - 1] || 1));
+        if (v <= ys.stops[k]) {
+          const span = ys.stops[k] - ys.stops[k - 1];
+          return span > 1e-9 ? interpolateColor(pl[k - 1], pl[k], (v - ys.stops[k - 1]) / span) : pl[k];
+        }
       }
       return pl[4];
     }
@@ -580,12 +662,23 @@
       }
       const pl = info.cat === "temp" || futIdx === "CDD" || futIdx === "SPEI12_drought_pct" ? PAL_WARM : PAL_RAIN;
       const b = ys.breaks;
+      const dec = autoDec(b);
+      const fb = v => fmt(v, dec);
+      if (ys.zeroInflated) {
+        leg.innerHTML = `<div class="legend-title">${info.code}${snTag} (${info.unit}) · ${storyTag}</div>
+          <div class="legend-row"><span class="legend-swatch" style="background:${pl[0]}"></span><span>0 (None)</span></div>
+          <div class="legend-row"><span class="legend-swatch" style="background:${pl[1]}"></span><span>&gt; 0 – ${fb(b[1])}</span></div>
+          <div class="legend-row"><span class="legend-swatch" style="background:${pl[2]}"></span><span>${fb(b[1])} – ${fb(b[2])}</span></div>
+          <div class="legend-row"><span class="legend-swatch" style="background:${pl[3]}"></span><span>${fb(b[2])} – ${fb(b[3])}</span></div>
+          <div class="legend-row"><span class="legend-swatch" style="background:${pl[4]}"></span><span>&gt; ${fb(b[3])} (Highest)</span></div>`;
+        return;
+      }
       leg.innerHTML = `<div class="legend-title">${info.code}${snTag} (${info.unit}) · ${storyTag}</div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${pl[0]}"></span><span>&le; ${b[0].toFixed(1)} (Lowest 20%)</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${pl[1]}"></span><span>${b[0].toFixed(1)} – ${b[1].toFixed(1)}</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${pl[2]}"></span><span>${b[1].toFixed(1)} – ${b[2].toFixed(1)}</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${pl[3]}"></span><span>${b[2].toFixed(1)} – ${b[3].toFixed(1)}</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:${pl[4]}"></span><span>&gt; ${b[3].toFixed(1)} (Highest 20%)</span></div>`;
+        <div class="legend-row"><span class="legend-swatch" style="background:${pl[0]}"></span><span>&le; ${fb(b[0])} (Lowest 20%)</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${pl[1]}"></span><span>${fb(b[0])} – ${fb(b[1])}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${pl[2]}"></span><span>${fb(b[1])} – ${fb(b[2])}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${pl[3]}"></span><span>${fb(b[2])} – ${fb(b[3])}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${pl[4]}"></span><span>&gt; ${fb(b[3])} (Highest 20%)</span></div>`;
       return;
     }
 
@@ -622,7 +715,27 @@
     } else if (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") {
       palette = PAL_WARM;
     }
-    const fmtQ = v => (futMode === "d_mid" || futMode === "d_late" || futMode === "sen" ? sgn(v, 1) : fmt(v, 1));
+    const dec = autoDec([ds.q20, ds.q40, ds.q60, ds.q80]);
+    const isSigned = futMode === "d_mid" || futMode === "d_late" || futMode === "sen";
+    const fmtQ = v => (isSigned ? sgn(v, dec) : fmt(v, dec));
+    if (ds.zeroInflated) {
+      leg.innerHTML = `<div class="legend-title">${info.code}${snTag} ${modeName} (${unitLabel}) · ${storyTag}</div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[0]}"></span><span>0 (None)</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[1]}"></span><span>&gt; 0 – ${fmtQ(ds.q40)}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[2]}"></span><span>${fmtQ(ds.q40)} – ${fmtQ(ds.q60)}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[3]}"></span><span>${fmtQ(ds.q60)} – ${fmtQ(ds.q80)}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[4]}"></span><span>&gt; ${fmtQ(ds.q80)} (Highest)</span></div>`;
+      return;
+    }
+    if (ds.negZeroInflated) {
+      leg.innerHTML = `<div class="legend-title">${info.code}${snTag} ${modeName} (${unitLabel}) · ${storyTag}</div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[0]}"></span><span>&le; ${fmtQ(ds.q20)} (Strongest drop)</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[1]}"></span><span>${fmtQ(ds.q20)} – ${fmtQ(ds.q40)}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[2]}"></span><span>${fmtQ(ds.q40)} – ${fmtQ(ds.q60)}</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[3]}"></span><span>${fmtQ(ds.q60)} – &lt; 0</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:${palette[4]}"></span><span>0 (No change)</span></div>`;
+      return;
+    }
     leg.innerHTML = `<div class="legend-title">${info.code}${snTag} ${modeName} (${unitLabel}) · ${storyTag}</div>
       <div class="legend-row"><span class="legend-swatch" style="background:${palette[0]}"></span><span>&le; ${fmtQ(ds.q20)} (Lowest 20%)</span></div>
       <div class="legend-row"><span class="legend-swatch" style="background:${palette[1]}"></span><span>${fmtQ(ds.q20)} – ${fmtQ(ds.q40)}</span></div>
@@ -676,6 +789,7 @@
     const doneOne = () => {
       pending--;
       if (pending > 0) return;
+      if (futMode === "year") ensureValidStartYear();
       updateFutureExplainer();
       updateMapStyles();
       if (document.body.classList.contains("inspector-open")) renderFutureInspector(selectedPalikaId);
@@ -837,9 +951,11 @@
         : `Δ ${sgn(st.d_late)} (${fmt(st.late_min)}–${fmt(st.late_max)})`;
 
       $("futKpiTrend").textContent = `${sgn(st.sen, 2)} ${info.slopeUnit}`;
-      $("futKpiTrendSub").textContent = st.isSeasonal
-        ? `${SEAS_LABELS[sn]} OLS slope · ${st.agree} agree`
-        : `MK p=${st.mk_p} (${st.mk_sig ? "sig." : "ns"}) · ${st.agree} agree`;
+      $("futKpiTrendSub").textContent = st.isCorner
+        ? `${CORNER_INFO[activeCorner].label} OLS (Ens: ${sgn(st.ens_sen, 2)})`
+        : st.isSeasonal
+          ? `${SEAS_LABELS[sn]} OLS slope · ${st.agree} agree`
+          : `MK p=${st.mk_p} (${st.mk_sig ? "sig." : "ns"}) · ${st.agree} agree`;
     }
 
     $("futChartTitle").textContent = `${info.code} (${SEAS_LABELS[sn]}, ${info.unit}) in ${p.name} (1985–2100)`;
@@ -1216,14 +1332,57 @@
   }
 
   /* ---------- Future Year-by-year Animation (1985–2100) ---------- */
+  function ensureValidStartYear() {
+    if (Math.round(futYearPos) !== 0) return;
+    const samplePid = geoData.features[0]?.properties?.id;
+    if (samplePid != null && futValueAtYear(samplePid, 0) == null && futValueAtYear(samplePid, 1) != null) {
+      futYearPos = 1;
+      futYearLabelUpdate();
+    }
+  }
+  function refreshFutureHoverTooltip() {
+    if (!futHoveredLayer || activePeriod !== "future" || !FS) return;
+    const p = futHoveredLayer.feature.properties;
+    if (window.__hidden && window.__hidden(p)) return;
+    const info = FUTURE_INDEX_KB[futIdx];
+    const sn = effectiveSeason();
+    const snTag = sn === "ANNUAL" ? "" : ` (${sn})`;
+    const sspLbl = activeSsp === "ssp245" ? "SSP2-4.5" : "SSP5-8.5";
+    const storyLbl = activeCorner === "ensemble" ? "Ens. Mean" : CORNER_INFO[activeCorner].label;
+    if (futMode === "year") {
+      const yr = 1985 + Math.round(futYearPos);
+      const v = futValueAtYear(p.id, Math.round(futYearPos));
+      futHoveredLayer.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>${info.code}${snTag} in ${yr} (${storyLbl}): <strong>${v == null ? "n/a" : fmt(v) + " " + info.unit}</strong>`);
+      return;
+    }
+    if (futMode === "regime") {
+      const reg = FS.palikas[String(p.id)]?.reg;
+      if (!reg) return;
+      const prefix = activeSsp === "ssp245" ? "s245" : "s585";
+      futHoveredLayer.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>Baseline: <strong>${reg.h_km}</strong> → Late ${sspLbl}: <strong>${reg[prefix + "_l"]}</strong><br/>Transition: ${reg[prefix + "_l_tr"]} (${reg[prefix + "_l_agr"]})`);
+      return;
+    }
+    const st = getPalikaStats(p.id);
+    if (!st) return;
+    const vsEns = st.isCorner ? ` (Ens: ${sgn(st.ens_d_late)})` : "";
+    futHoveredLayer.setTooltipContent(
+      `<strong>${p.name}</strong> (${p.district})<br/>` +
+      `${info.code}${snTag} · ${sspLbl} · ${storyLbl}<br/>` +
+      `Base: <strong>${fmt(st.hist)}</strong> · Mid Δ: <strong>${sgn(st.d_mid)}</strong> · Late Δ: <strong>${sgn(st.d_late)} ${info.unit}</strong>${vsEns}`
+    );
+  }
   function syncFutureYearBar() {
     const on = activePeriod === "future" && futMode === "year";
-    $("futureYearBar").classList.toggle("hidden", !on);
+    const bar = $("futureYearBar");
+    const wasHidden = bar.classList.contains("hidden");
+    bar.classList.toggle("hidden", !on);
     document.body.classList.toggle("year-mode", activePeriod === "future" ? on : activeMode === "year");
     if (!on && futPlaying) stopFutureYear();
     $("futureYearToggleBtn").classList.toggle("active", on);
     $("futureYearToggleBtn").textContent = on ? "■ Exit year view" : "▶ Year by year (1985–2100)";
-    setTimeout(() => { map.invalidateSize(); if (window.__refitIfNation) window.__refitIfNation(); }, 0);
+    if (wasHidden !== !on) {
+      setTimeout(() => { map.invalidateSize(); if (window.__refitIfNation) window.__refitIfNation(); }, 0);
+    }
   }
   function futYearLabelUpdate() {
     $("futureYearLabel").textContent = 1985 + Math.round(futYearPos);
@@ -1235,6 +1394,7 @@
       if (window.__hidden && window.__hidden(p)) return;
       l.setStyle({ fillColor: getFutureColor(p) });
     });
+    refreshFutureHoverTooltip();
   }
   function setFutureYearPos(p) { futYearPos = Math.max(0, Math.min(115, p)); futYearLabelUpdate(); paintFutureYear(); }
   function stopFutureYear() { futPlaying = false; cancelAnimationFrame(futRaf); $("futureYearPlay").textContent = "▶ Play"; }
@@ -1266,8 +1426,9 @@
     if (!FS) return;
     const body = $("futureSummaryBody");
     if (activeSumTab === "annual") {
+      const cleanNegZero = s => (s === "-0.0" || s === "-0.00" ? "0.0" : s);
       const rows = FS.tables.annual_changes.map(r => [
-        `<strong>${r.Index}</strong>`, r["Observed_1985–2014"],
+        `<strong>${r.Index}</strong>`, cleanNegZero(r["Observed_1985–2014"]),
         r["SSP2-4.5_Mid_Delta"], r["SSP2-4.5_Late_Delta"], r["SSP2-4.5_Sen_perDecade"],
         r["SSP5-8.5_Mid_Delta"], r["SSP5-8.5_Late_Delta"], r["SSP5-8.5_Sen_perDecade"]
       ]);
@@ -1294,7 +1455,7 @@
       ]);
       const matBlock = (title, mat) => `<div class="fsum-panel"><h3>${title}</h3>` + renderTableHTML(mat[0], mat.slice(1)) + `</div>`;
       const profRows = FS.regimes.profiles.filter(r => r.Method === "K-means").map(r => [
-        `<strong>${r.Regime}</strong>`, r.n_llaus, r.TMm, r.TXm, r.FD, r.PRCPTOT, r.R20mm, r.CDD, r.WSDI
+        `<strong>${r.Regime}</strong>`, r.n_LLAUs ?? r.n_llaus, r.TMm, r.TXm, r.FD, r.PRCPTOT, r.R20mm, r.CDD, r.WSDI
       ]);
       body.innerHTML = `<p class="fsum-note">K-means climate regime classification (Himalayan, Mid-Hill, Terai) across 753 local levels and projected upslope regime migration.</p>` +
         renderTableHTML(["Scenario", "Horizon", "Himalayan", "Mid-Hill", "Terai", "Transitioned LLAUs", "Novel Non-Analog"], sumRows) +
@@ -1574,6 +1735,7 @@
         futMode = "year";
         document.querySelectorAll(".fut-mode-btn").forEach(b => b.classList.remove("active"));
         ensureIndexTS(futIdx, effectiveSeason(), () => {
+          ensureValidStartYear();
           updateFutureExplainer();
           updateMapStyles();
           futYearLabelUpdate();
@@ -1583,6 +1745,16 @@
     $("futureYearPlay").onclick = () => (futPlaying ? stopFutureYear() : playFutureYear());
     $("futureYearSlider").addEventListener("input", e => { if (futPlaying) stopFutureYear(); setFutureYearPos(Number(e.target.value)); });
     $("futureYearSlider").addEventListener("change", e => setFutureYearPos(Math.round(Number(e.target.value))));
+    $("futureYearSlider").addEventListener("keydown", e => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "PageUp" ? 5 : e.key === "PageDown" ? -5 : 0;
+      if (step) { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(Math.round(futYearPos) + step); }
+      else if (e.key === "Home") { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(0); }
+      else if (e.key === "End") { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(115); }
+    });
+    document.addEventListener("keydown", e => {
+      if (activePeriod !== "future" || futMode !== "year" || e.target.matches("input[type=text],select,textarea")) return;
+      if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); futPlaying ? stopFutureYear() : playFutureYear(); }
+    });
 
     // Summary Modal
     const sumModal = $("futureSummaryModal");
@@ -1603,36 +1775,11 @@
     // Future tooltips on GeoJSON layers
     geojsonLayer.eachLayer(l => {
       l.on("mouseover", () => {
-        if (activePeriod !== "future" || !FS) return;
-        const p = l.feature.properties;
-        if (window.__hidden && window.__hidden(p)) return;
-        const info = FUTURE_INDEX_KB[futIdx];
-        const sn = effectiveSeason();
-        const snTag = sn === "ANNUAL" ? "" : ` (${sn})`;
-        const sspLbl = activeSsp === "ssp245" ? "SSP2-4.5" : "SSP5-8.5";
-        const storyLbl = activeCorner === "ensemble" ? "Ens. Mean" : CORNER_INFO[activeCorner].label;
-
-        if (futMode === "year") {
-          const yr = 1985 + Math.round(futYearPos);
-          const v = futValueAtYear(p.id, Math.round(futYearPos));
-          l.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>${info.code}${snTag} in ${yr} (${storyLbl}): <strong>${v == null ? "n/a" : fmt(v) + " " + info.unit}</strong>`);
-          return;
-        }
-        if (futMode === "regime") {
-          const reg = FS.palikas[String(p.id)]?.reg;
-          if (!reg) return;
-          const prefix = activeSsp === "ssp245" ? "s245" : "s585";
-          l.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>Baseline: <strong>${reg.h_km}</strong> → Late ${sspLbl}: <strong>${reg[prefix + "_l"]}</strong><br/>Transition: ${reg[prefix + "_l_tr"]} (${reg[prefix + "_l_agr"]})`);
-          return;
-        }
-        const st = getPalikaStats(p.id);
-        if (!st) return;
-        const vsEns = st.isCorner ? ` (Ens: ${sgn(st.ens_d_late)})` : "";
-        l.setTooltipContent(
-          `<strong>${p.name}</strong> (${p.district})<br/>` +
-          `${info.code}${snTag} · ${sspLbl} · ${storyLbl}<br/>` +
-          `Base: <strong>${fmt(st.hist)}</strong> · Mid Δ: <strong>${sgn(st.d_mid)}</strong> · Late Δ: <strong>${sgn(st.d_late)} ${info.unit}</strong>${vsEns}`
-        );
+        futHoveredLayer = l;
+        refreshFutureHoverTooltip();
+      });
+      l.on("mouseout", () => {
+        if (futHoveredLayer === l) futHoveredLayer = null;
       });
     });
 

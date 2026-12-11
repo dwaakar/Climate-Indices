@@ -222,7 +222,12 @@ body.year-mode .map-overlay-Banner{display:none}
 .map-container{display:flex;flex-direction:column}
 .map-stage{position:relative;flex:1;min-height:0}
 .year-bar{position:static;left:auto;right:auto;bottom:auto;flex:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:.55rem 1rem}
-body.inspector-open .year-bar{right:auto;margin-right:420px}
+body.inspector-open .year-bar{right:auto;margin-right:420px;gap:.55rem;padding:.5rem .7rem}
+body.inspector-open .year-ticks span:nth-child(even):not(:last-child){display:none}
+body.inspector-open .year-now{font-size:1.25rem;min-width:3.4rem}
+@media (max-width:1200px){
+  body.inspector-open .year-ticks span:not(:first-child):not(:last-child){display:none}
+}
 @media (max-width:760px), (max-height:520px){
   .year-bar{left:auto;margin-right:0!important}
   body.year-mode .map-legend{bottom:14px}
