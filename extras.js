@@ -17,7 +17,7 @@
   const S = { lvl: "nation", prov: null, dist: null, pal: null };
   const COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9"];   // colour-blind safe
   const DASHES = [[], [9, 4], [2, 3], [11, 3, 2, 3], [15, 4]];            // line styles help when colours look alike
-  let cmp = [], cmpIdx = null, distOutline, provOutline;
+  let cmp = [], cmpIdx = null, distOutline, provOutline, nepalUnderlay;
 
   /* ---------- helpers ---------- */
   function el(tag, cls, text) {
@@ -124,18 +124,74 @@
   }
   const origSelect = selectPalika;
   const hint = { nation: "Click any area to zoom into its province.", province: "Click an area to zoom into its district.", district: "Click a local level to see its 30-year climate story.", palika: "" };
+  const underlayStyle = f => {
+    const active = S.lvl === "nation" || f.properties.id === S.prov;
+    const isStudio = $("map") && $("map").classList.contains("studio-bg");
+    return {
+      fill: true,
+      fillColor: isStudio ? "#e2e8f0" : "#cbd5e1",
+      fillOpacity: active ? 0.88 : (isStudio ? 0.32 : 0.15),
+      stroke: isStudio,
+      color: "#64748b",
+      weight: isStudio ? 1.1 : 0,
+      opacity: isStudio ? 0.55 : 0,
+      interactive: false
+    };
+  };
   function refresh() {
     const bn = $("mapBanner"); if (bn) { bn.textContent = hint[S.lvl]; bn.style.display = S.lvl === "palika" ? "none" : ""; }
     updateMapStyles();
+    if (nepalUnderlay) nepalUnderlay.setStyle(underlayStyle);
     if (provOutline) provOutline.setStyle(provStyle);
     if (distOutline) distOutline.setStyle(distStyle);
     syncControls();
     renderLevels();
     updateCount();
   }
+  // Keep zoom-out and panning gently constrained around Nepal on every viewport size
+  function applyMapBounds() {
+    map.options.zoomSnap = 0.25;
+    const nb = geojsonLayer.getBounds();
+    if (!nb || !nb.isValid()) return;
+    const size = map.getSize();
+    if (!size.x || !size.y) return;
+    const fitZ = map.getBoundsZoom(nb, false, L.point(20, 20));
+    const minZ = Math.max(5, +(fitZ - 0.45).toFixed(2));
+    map.setMinZoom(minZ);
+    map.setMaxZoom(14);
+    const cPt = map.project(nb.getCenter(), minZ);
+    const halfW = size.x / 2, halfH = size.y / 2;
+    const padW = Math.max(size.x * 0.14, 110);
+    const padE = Math.max(size.x * 0.14, !isCompact() ? 340 : 110);
+    const padY = Math.max(size.y * 0.16, 95);
+    const sw = map.unproject(L.point(cPt.x - halfW - padW, cPt.y + halfH + padY), minZ);
+    const ne = map.unproject(L.point(cPt.x + halfW + padE, cPt.y - halfH - padY), minZ);
+    const maxB = L.latLngBounds(sw, ne).extend(nb.pad(0.18));
+    map.setMaxBounds(maxB);
+    if (map.getZoom() < minZ) map.setZoom(minZ, { animate: false });
+    map.panInsideBounds(maxB, { animate: false });
+  }
   // Fit all of Nepal into whatever space the map has, at any browser zoom or window size
-  function fitNepal() { map.options.zoomSnap = 0.25; map.invalidateSize(); map.fitBounds(geojsonLayer.getBounds(), { padding: [16, 16], animate: false }); }
-  window.__refitIfNation = () => { if (S.lvl === "nation") fitNepal(); };
+  function fitNepal(animate = false) {
+    map.options.zoomSnap = 0.25;
+    map.invalidateSize();
+    applyMapBounds();
+    const drawerOpen = document.body.classList.contains("inspector-open") && !isCompact();
+    map.fitBounds(geojsonLayer.getBounds(), {
+      paddingTopLeft: [18, 18],
+      paddingBottomRight: [drawerOpen ? 436 : 18, 18],
+      animate: !!animate
+    });
+  }
+  window.__applyMapBounds = applyMapBounds;
+  window.__refreshUnderlay = () => { if (nepalUnderlay) nepalUnderlay.setStyle(underlayStyle); };
+  window.__focusNepalOrSelection = (animate = true) => {
+    if (S.lvl === "nation") fitNepal(animate);
+    else if (S.lvl === "province") fit(p => p.prov_id === S.prov, 9);
+    else if (S.lvl === "district") fit(p => p.district === S.dist, 10);
+    else if (S.lvl === "palika") fit(q => q.id === S.pal, 11, true);
+  };
+  window.__refitIfNation = () => { applyMapBounds(); if (S.lvl === "nation") fitNepal(false); };
   function goNation() {
     S.lvl = "nation"; S.prov = S.dist = S.pal = null;
     document.body.classList.remove("inspector-open");
@@ -405,8 +461,8 @@
   /* ---------- init ---------- */
   window.addEventListener("DOMContentLoaded", () => {
     geojsonLayer.eachLayer(l => (layerById[l.feature.properties.id] = l));
-    const nepalUnderlay = L.geoJSON(AB.provinces, {
-      style: () => ({ fill: true, fillColor: "#cbd5e1", fillOpacity: 0.85, stroke: false, interactive: false }),
+    nepalUnderlay = L.geoJSON(AB.provinces, {
+      style: underlayStyle,
       interactive: false
     }).addTo(map);
     nepalUnderlay.bringToBack();

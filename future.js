@@ -1798,34 +1798,41 @@
   function setupBasemapBar() {
     const bar = $("basemapBar");
     if (!bar || typeof map === "undefined") return;
-    let osmLayer = null, topoLayer = null;
-    map.eachLayer(l => {
-      if (l._url && l._url.includes("openstreetmap.org")) osmLayer = l;
-      if (l._url && l._url.includes("opentopomap.org")) topoLayer = l;
-    });
+    let osmLayer = window.__baseLayers?.osm || null;
+    let topoLayer = window.__baseLayers?.topo || null;
+    if (!osmLayer || !topoLayer) {
+      map.eachLayer(l => {
+        if (!osmLayer && l._url && l._url.includes("openstreetmap.org")) osmLayer = l;
+        if (!topoLayer && l._url && l._url.includes("opentopomap.org")) topoLayer = l;
+      });
+    }
     if (!osmLayer) {
       osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+        maxZoom: 19, noWrap: true, attribution: "&copy; OpenStreetMap contributors"
       });
     }
     if (!topoLayer) {
       topoLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
-        maxZoom: 17, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap"
+        maxZoom: 17, noWrap: true, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap"
       });
     }
-    const setBase = mode => {
+    const setBase = (mode, userClick = false) => {
       [osmLayer, topoLayer].forEach(l => { if (l && map.hasLayer(l)) map.removeLayer(l); });
       const mapEl = $("map");
       mapEl.classList.toggle("studio-bg", mode === "studio");
       mapEl.classList.toggle("clean-bg", mode === "clean");
       if ((mode === "clean" || mode === "osm") && osmLayer) osmLayer.addTo(map);
       else if (mode === "topo" && topoLayer) topoLayer.addTo(map);
+      if (window.__refreshUnderlay) window.__refreshUnderlay();
+      if (userClick && mode === "studio" && window.__focusNepalOrSelection) {
+        window.__focusNepalOrSelection(true);
+      }
       bar.querySelectorAll(".bmap-btn").forEach(b => b.classList.toggle("active", b.dataset.bmap === mode));
     };
     bar.querySelectorAll(".bmap-btn").forEach(b => {
-      b.onclick = () => setBase(b.dataset.bmap);
+      b.onclick = () => setBase(b.dataset.bmap, true);
     });
-    setBase("clean");
+    setBase("clean", false);
   }
 
   // Wrap globals cleanly

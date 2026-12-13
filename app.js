@@ -268,14 +268,23 @@ function interpolateColor(hex1, hex2, factor) {
 }
 
 function initMap() {
-  map = L.map("map", { preferCanvas: true }).setView([28.25, 84.15], 7);
+  map = L.map("map", {
+    preferCanvas: true,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
+    minZoom: 6,
+    maxZoom: 14,
+    maxBoundsViscosity: 0.92,
+    worldCopyJump: false
+  }).setView([28.25, 84.15], 7);
   // Basemaps (no API key needed): OpenStreetMap (default) and Terrain only.
   const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    maxZoom: 19, noWrap: true, attribution: "&copy; OpenStreetMap contributors"
   });
   const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
-    maxZoom: 17, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap (CC-BY-SA)"
+    maxZoom: 17, noWrap: true, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap (CC-BY-SA)"
   });
+  window.__baseLayers = { osm, topo };
   osm.addTo(map);
   L.control.layers({ "OpenStreetMap": osm, "Terrain (OpenTopoMap)": topo }, null, { position: "topright" }).addTo(map);
 
