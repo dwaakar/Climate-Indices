@@ -44,14 +44,14 @@
     },
     TX90p: {
       code: "TX90p", name: "Warm Days (>90th Percentile)", cat: "temp", unit: "%", slopeUnit: "%/dec", hasPct: true,
-      what: "Percentage of days when daytime maximum temperature exceeds the historical (1985–2014) 90th percentile.",
+      what: "Percentage of days when daytime maximum temperature exceeds the historical baseline 90th percentile.",
       high: "Unusually hot days become frequent—reaching >45–75% of days under high-emissions late-century projections.",
       low: "Daytime heat frequency remains closer to historical norms.",
       policy: "Indicates growing thermal stress on rain-fed crops, livestock productivity, and peak daytime electricity demand."
     },
     TN90p: {
       code: "TN90p", name: "Warm Nights (>90th Percentile)", cat: "temp", unit: "%", slopeUnit: "%/dec", hasPct: true,
-      what: "Percentage of nights when minimum temperature exceeds the historical (1985–2014) 90th percentile.",
+      what: "Percentage of nights when minimum temperature exceeds the historical baseline 90th percentile.",
       high: "Frequent warm nights reduce nighttime cooling recovery for humans, livestock, and rice/wheat respiration.",
       low: "Nights remain relatively cool compared to daytime extremes.",
       policy: "Warming nights disproportionately drive urban heat discomfort and staple crop yield losses in the Terai and valleys."
@@ -143,6 +143,16 @@
   };
 
   const REGIME_COLORS = { "Himalayan": "#1e40af", "Mid-Hill": "#0f766e", "Terai": "#d97706" };
+  const OBS_CLUSTER_TO_REGIME = { 1: "Himalayan", 2: "Mid-Hill", 3: "Terai" };
+  const obsRegimeByPid = {};
+  if (typeof geoData !== "undefined" && geoData?.features) {
+    geoData.features.forEach(f => {
+      obsRegimeByPid[String(f.properties.id)] = OBS_CLUSTER_TO_REGIME[f.properties.km_cluster] || "Mid-Hill";
+    });
+  }
+  function getObsRegime(pid) {
+    return obsRegimeByPid[String(pid)] || "Mid-Hill";
+  }
   const F = {
     HIST: 0, MID: 1, MID_MIN: 2, MID_MAX: 3, LATE: 4, LATE_MIN: 5, LATE_MAX: 6,
     D_MID: 7, D_MID_PCT: 8, D_LATE: 9, D_LATE_PCT: 10,
@@ -167,15 +177,18 @@
   let futCat = "temp";
   let futIdx = "TMm";
   let futSeason = "ANNUAL"; // "ANNUAL" | "DJF" | "MAM" | "JJAS" | "ON"
-  let futMode = "d_mid"; // d_mid | d_late | mid | late | sen | agree | regime | year
+  let futMode = "d_mid"; // d_mid | d_late | mid | late | sig | regime | year
   let futPct = false;
   let futRegHorizon = "late";
+
+  const FUT_Y0 = 2015;
+  const FUT_MAX_POS = 85; // 2015..2100 (86 years)
 
   // Animation state
   let futYearPos = 0, futPlaying = false, futRaf = 0, futLastT = 0, futLastPaint = 0, futHoveredLayer = null;
   const futYearStatsCache = {};
   const distStatsCache = {};
-  const cornerSlopeCache = {};
+  const cornerPvalCache = {};
 
   // Compare modal state
   let obsOpenCmp = null;
@@ -318,23 +331,71 @@
     const st = distinctBreaks(vals, [0.1, 0.3, 0.5, 0.7, 0.9]);
     return { minV, maxV, zeroInflated: false, stops: st, breaks: br };
   }
-  function getCornerSlopeDec(pidS, ssp, idx, cIdx) {
+  function erfcApprox(x) {
+    const z = Math.abs(x);
+    const t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 +
+      t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+  function mkPvalArray(vals) {
+    const x = vals.filter(v => v != null && !isNaN(v));
+    const n = x.length;
+    if (n < 8) return 1;
+    let s = 0;
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const d = x[j] - x[i];
+        if (d > 0) s++; else if (d < 0) s--;
+      }
+    }
+    if (s === 0) return 1;
+    const counts = {};
+    for (let i = 0; i < n; i++) counts[x[i]] = (counts[x[i]] || 0) + 1;
+    let tieTerm = 0;
+    Object.values(counts).forEach(t => { if (t > 1) tieTerm += t * (t - 1) * (2 * t + 5); });
+    const varS = (n * (n - 1) * (2 * n + 5) - tieTerm) / 18;
+    if (varS <= 0) return 1;
+    const z = s > 0 ? (s - 1) / Math.sqrt(varS) : (s + 1) / Math.sqrt(varS);
+    return Math.max(0, Math.min(1, erfcApprox(Math.abs(z) / Math.SQRT2)));
+  }
+  function getCornerPval(pidS, ssp, idx, cIdx) {
     const key = `${idx}|${ssp}|${cIdx}|${pidS}`;
-    if (cornerSlopeCache[key] !== undefined) return cornerSlopeCache[key];
+    if (cornerPvalCache[key] !== undefined) return cornerPvalCache[key];
     const pack = tsCache[idx + "|ANNUAL"];
     const arr = pack?.ts?.[pidS]?.[ssp]?.[cIdx];
     if (!arr || !pack.years) return null;
-    const pts = [];
-    for (let i = 0; i < pack.years.length; i++) {
-      if (pack.years[i] >= 2015 && arr[i] != null) pts.push([pack.years[i], arr[i]]);
+    const i0 = Math.max(0, pack.years.indexOf(FUT_Y0));
+    return (cornerPvalCache[key] = mkPvalArray(arr.slice(i0)));
+  }
+  function fmtP(p) {
+    if (p == null || isNaN(p)) return "p = —";
+    if (p < 0.001) return "p < 0.001";
+    if (p < 0.01) return "p = " + Number(p).toFixed(3);
+    return "p = " + Number(p).toFixed(2);
+  }
+  function laymanSigDetail(p, isUp) {
+    if (p == null || isNaN(p)) return { label: "—", sub: "—", sentence: "" };
+    if (p < 0.001) {
+      return {
+        label: isUp ? "↑ Clear Rise" : "↓ Clear Drop",
+        sub: "p < 0.001 (<0.1% chance of random noise)",
+        sentence: `Statistical testing shows this ${isUp ? "increase" : "decrease"} is a clear long-term climate shift rather than random year-to-year weather swings (<em>p &lt; 0.001</em>, over 99.9% confidence).`
+      };
     }
-    if (pts.length < 10) return (cornerSlopeCache[key] = null);
-    let sx = 0, sy = 0;
-    for (let i = 0; i < pts.length; i++) { sx += pts[i][0]; sy += pts[i][1]; }
-    const mx = sx / pts.length, my = sy / pts.length;
-    let num = 0, den = 0;
-    for (let i = 0; i < pts.length; i++) { num += (pts[i][0] - mx) * (pts[i][1] - my); den += (pts[i][0] - mx) ** 2; }
-    return (cornerSlopeCache[key] = den ? (num / den) * 10 : 0);
+    if (p < 0.05) {
+      const pctNoise = Math.max(0.1, p * 100).toFixed(1);
+      return {
+        label: isUp ? "↑ Clear Rise" : "↓ Clear Drop",
+        sub: `${fmtP(p)} (${pctNoise}% chance of random noise)`,
+        sentence: `Statistical testing shows this ${isUp ? "increase" : "decrease"} is likely a real shift above normal year-to-year variability (<em>${fmtP(p)}</em>, ${(100 - p * 100).toFixed(0)}% confidence).`
+      };
+    }
+    return {
+      label: "No Clear Shift",
+      sub: `${fmtP(p)} (within normal yearly swings)`,
+      sentence: `Year-to-year natural swings remain large compared to the long-term shift, so a clear trend cannot yet be separated from normal variability (<em>${fmtP(p)}</em>).`
+    };
   }
   function activeModelName(corner = activeCorner, ssp = activeSsp) {
     if (corner === "ensemble") return "Ensemble Mean";
@@ -356,30 +417,28 @@
       if (!sPack) return null;
       const rows = sPack.palikas[pidS]?.[ssp]?.[season];
       if (!rows) return null;
-      const ensRow = rows[0]; // [h, m, l, slp]
+      const ensRow = rows[0]; // [h, m, l, mk_p]
       const cRows = rows.slice(1);
       const midVals = cRows.map(r => r[1]).filter(v => v != null);
       const lateVals = cRows.map(r => r[2]).filter(v => v != null);
       const ens_dm = ensRow[1] - ensRow[0], ens_dl = ensRow[2] - ensRow[0];
       const ens_dmp = Math.abs(ensRow[0]) > 1e-6 ? (ens_dm / Math.abs(ensRow[0])) * 100 : 0;
       const ens_dlp = Math.abs(ensRow[0]) > 1e-6 ? (ens_dl / Math.abs(ensRow[0])) * 100 : 0;
-      // Sign agreement across 4 corners on late-century delta
-      let pos = 0, neg = 0;
-      cRows.forEach(r => { const d = r[2] - r[0]; if (d >= 0) pos++; else neg++; });
-      const agree = `${Math.max(pos, neg)}/4`;
+      const ens_p = ensRow[3] != null ? ensRow[3] : 1;
 
       if (corner !== "ensemble") {
         const cRow = rows[1 + CORNER_INFO[corner].idx];
         const dm = cRow[1] - cRow[0], dl = cRow[2] - cRow[0];
         const dmp = Math.abs(cRow[0]) > 1e-6 ? (dm / Math.abs(cRow[0])) * 100 : 0;
         const dlp = Math.abs(cRow[0]) > 1e-6 ? (dl / Math.abs(cRow[0])) * 100 : 0;
+        const cp = cRow[3] != null ? cRow[3] : ens_p;
         return {
           hist: cRow[0], mid: cRow[1], mid_min: cRow[1], mid_max: cRow[1],
           late: cRow[2], late_min: cRow[2], late_max: cRow[2],
           d_mid: dm, d_mid_pct: dmp, d_late: dl, d_late_pct: dlp,
-          sen: cRow[3], mk_p: null, mk_sig: null, agree,
+          mk_p: cp, mk_sig: cp < 0.05 ? 1 : 0,
           ens_hist: ensRow[0], ens_mid: ensRow[1], ens_late: ensRow[2],
-          ens_d_mid: ens_dm, ens_d_late: ens_dl, ens_sen: ensRow[3],
+          ens_d_mid: ens_dm, ens_d_late: ens_dl, ens_p,
           isCorner: true, isSeasonal: true
         };
       }
@@ -387,9 +446,9 @@
         hist: ensRow[0], mid: ensRow[1], mid_min: Math.min(...midVals), mid_max: Math.max(...midVals),
         late: ensRow[2], late_min: Math.min(...lateVals), late_max: Math.max(...lateVals),
         d_mid: ens_dm, d_mid_pct: ens_dmp, d_late: ens_dl, d_late_pct: ens_dlp,
-        sen: ensRow[3], mk_p: null, mk_sig: null, agree,
+        mk_p: ens_p, mk_sig: ens_p < 0.05 ? 1 : 0,
         ens_hist: ensRow[0], ens_mid: ensRow[1], ens_late: ensRow[2],
-        ens_d_mid: ens_dm, ens_d_late: ens_dl, ens_sen: ensRow[3],
+        ens_d_mid: ens_dm, ens_d_late: ens_dl, ens_p,
         isCorner: false, isSeasonal: true
       };
     }
@@ -402,10 +461,9 @@
       late: arr[F.LATE], late_min: arr[F.LATE_MIN], late_max: arr[F.LATE_MAX],
       d_mid: arr[F.D_MID], d_mid_pct: arr[F.D_MID_PCT],
       d_late: arr[F.D_LATE], d_late_pct: arr[F.D_LATE_PCT],
-      sen: arr[F.SEN], ols: arr[F.OLS], mk_p: arr[F.MK_P], mk_sig: arr[F.MK_SIG],
-      agree: arr[F.AGREE], dir: arr[F.DIR],
+      mk_p: arr[F.MK_P], mk_sig: arr[F.MK_SIG], dir: arr[F.DIR],
       ens_hist: arr[F.HIST], ens_mid: arr[F.MID], ens_late: arr[F.LATE],
-      ens_d_mid: arr[F.D_MID], ens_d_late: arr[F.D_LATE], ens_sen: arr[F.SEN],
+      ens_d_mid: arr[F.D_MID], ens_d_late: arr[F.D_LATE], ens_p: arr[F.MK_P],
       isCorner: false, isSeasonal: false
     };
 
@@ -419,13 +477,14 @@
           const dm = m - h, dl = l - h;
           const dmp = Math.abs(h) > 1e-6 ? (dm / Math.abs(h)) * 100 : 0;
           const dlp = Math.abs(h) > 1e-6 ? (dl / Math.abs(h)) * 100 : 0;
-          const cSlope = getCornerSlopeDec(pidS, ssp, idx, cIdx);
+          const cp = getCornerPval(pidS, ssp, idx, cIdx);
+          const effP = cp != null ? cp : base.mk_p;
           return {
             ...base,
             hist: h, mid: m, mid_min: m, mid_max: m,
             late: l, late_min: l, late_max: l,
             d_mid: dm, d_mid_pct: dmp, d_late: dl, d_late_pct: dlp,
-            sen: cSlope != null ? cSlope : base.sen,
+            mk_p: effP, mk_sig: effP < 0.05 ? 1 : 0,
             isCorner: true
           };
         }
@@ -443,7 +502,6 @@
     if (futMode === "d_late") return usePct ? st.d_late_pct : st.d_late;
     if (futMode === "mid") return st.mid;
     if (futMode === "late") return st.late;
-    if (futMode === "sen") return st.sen;
     return st.d_mid;
   }
 
@@ -465,13 +523,14 @@
     return (distStatsCache[key] = { ...sc, q20: sc.breaks[0], q40: sc.breaks[1], q60: sc.breaks[2], q80: sc.breaks[3] });
   }
 
-  /* ---------- Year-by-Year Value & Stats ---------- */
+  /* ---------- Year-by-Year Value & Stats (2015–2100) ---------- */
   function futValueAtYear(pid, pos) {
     const sn = effectiveSeason();
     const pack = tsCache[futIdx + "|" + sn];
     if (!pack) return null;
     const seriesList = pack.ts[String(pid)]?.[activeSsp];
     if (!seriesList || !seriesList.length) return null;
+    const i0 = Math.max(0, pack.years.indexOf(FUT_Y0));
     const N = pack.years.length;
     const cIdx = activeCorner === "ensemble" ? -1 : CORNER_INFO[activeCorner].idx;
     const valAt = k => {
@@ -483,13 +542,14 @@
       }
       return cnt ? sum / cnt : null;
     };
-    const rounded = Math.round(pos);
-    if (Math.abs(pos - rounded) < 0.02) {
-      return valAt(Math.max(0, Math.min(N - 1, rounded)));
+    const absPos = i0 + pos;
+    const rounded = Math.round(absPos);
+    if (Math.abs(absPos - rounded) < 0.02) {
+      return valAt(Math.max(i0, Math.min(N - 1, rounded)));
     }
-    const i = Math.min(N - 1, Math.floor(pos));
+    const i = Math.min(N - 1, Math.floor(absPos));
     const i2 = Math.min(N - 1, i + 1);
-    const f = pos - i;
+    const f = absPos - i;
     const v1 = valAt(i), v2 = valAt(i2);
     if (v1 == null && v2 == null) return null;
     if (v1 == null) return f > 0.5 ? v2 : null;
@@ -505,11 +565,12 @@
     if (!pack) return null;
     const vals = [];
     const cIdx = activeCorner === "ensemble" ? -1 : CORNER_INFO[activeCorner].idx;
+    const i0 = Math.max(0, pack.years.indexOf(FUT_Y0));
     const N = pack.years.length;
     geoData.features.forEach(f => {
       const seriesList = pack.ts[String(f.properties.id)]?.[activeSsp];
       if (!seriesList) return;
-      for (let k = 0; k < N; k++) {
+      for (let k = i0; k < N; k++) {
         if (cIdx >= 0) {
           if (seriesList[cIdx][k] != null) vals.push(seriesList[cIdx][k]);
         } else {
@@ -538,27 +599,27 @@
 
     if (futMode === "regime") {
       const reg = pData.reg;
+      const obsReg = getObsRegime(pid);
       const prefix = activeSsp === "ssp245" ? "s245" : "s585";
-      if (futRegHorizon === "hist") return REGIME_COLORS[reg.h_km] || "#94a3b8";
+      const lateReg = reg[prefix + "_l"];
+      if (futRegHorizon === "hist") return REGIME_COLORS[obsReg] || "#94a3b8";
       if (futRegHorizon === "mid") return REGIME_COLORS[reg[prefix + "_m"]] || "#94a3b8";
-      if (futRegHorizon === "late") return REGIME_COLORS[reg[prefix + "_l"]] || "#94a3b8";
+      if (futRegHorizon === "late") return REGIME_COLORS[lateReg] || "#94a3b8";
       if (futRegHorizon === "changed") {
-        const tr = reg[prefix + "_l_tr"];
-        if (!reg[prefix + "_l_chg"]) return "#cbd5e1";
-        if (tr.includes("Mid-Hill -> Terai")) return "#dc2626";
-        if (tr.includes("Himalayan -> Mid-Hill")) return "#0f766e";
-        if (tr.includes("Himalayan -> Terai")) return "#7c3aed";
+        if (obsReg === lateReg) return "#cbd5e1";
+        const tr = `${obsReg} -> ${lateReg}`;
+        if (tr === "Mid-Hill -> Terai") return "#dc2626";
+        if (tr === "Himalayan -> Mid-Hill") return "#0f766e";
+        if (tr === "Himalayan -> Terai") return "#7c3aed";
         return "#f59e0b";
       }
       if (futRegHorizon === "novel") return reg[prefix + "_l_nov"] ? "#dc2626" : "#94a3b8";
     }
 
-    if (futMode === "agree") {
-      const st = getPalikaStats(pid, activeSsp, futIdx, effectiveSeason(), "ensemble");
-      if (!st) return "#cbd5e1";
-      if (st.agree === "4/4") return "#0f766e";
-      if (st.agree === "3/4") return "#38bdf8";
-      return "#f59e0b";
+    if (futMode === "sig") {
+      const st = getPalikaStats(pid);
+      if (!st || !st.mk_sig) return "#aab4c1";
+      return st.d_late >= 0 ? "#1b3a9e" : "#cc6200";
     }
 
     if (futMode === "year") {
@@ -584,7 +645,7 @@
     if (val == null || isNaN(val) || !ds) return "#cbd5e1";
     const info = FUTURE_INDEX_KB[futIdx];
 
-    if ((futMode === "d_mid" || futMode === "d_late" || futMode === "sen") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
+    if ((futMode === "d_mid" || futMode === "d_late") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
       const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#991b1b" : "#065f46";
       const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fca5a5" : "#6ee7b7";
       const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#075985" : "#9a3412";
@@ -598,7 +659,7 @@
     let palette = PAL_RAIN;
     if (info.cat === "temp") {
       palette = (futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "mid" || futMode === "late") ? PAL_COLD : PAL_WARM;
-      if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late" || futMode === "sen")) {
+      if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late")) {
         palette = PAL_COLD_DROP;
       }
     } else if (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") {
@@ -625,12 +686,12 @@
 
     if (futMode === "regime") {
       if (futRegHorizon === "changed") {
-        leg.innerHTML = `<div class="legend-title">Climate Regime Shifts (${sspLabel}, Late)</div>
+        leg.innerHTML = `<div class="legend-title">Regime Shifts (${sspLabel} Late vs 1995–2024)</div>
           <div class="legend-row"><span class="legend-swatch" style="background:#0f766e"></span><span>Himalayan → Mid-Hill</span></div>
           <div class="legend-row"><span class="legend-swatch" style="background:#7c3aed"></span><span>Himalayan → Terai</span></div>
-          <div class="legend-row"><span class="legend-swatch" style="background:#dc2626"></span><span>Mid-Hill → Terai / Other</span></div>
+          <div class="legend-row"><span class="legend-swatch" style="background:#dc2626"></span><span>Mid-Hill → Terai</span></div>
           <div class="legend-row"><span class="legend-swatch" style="background:#f59e0b"></span><span>Terai → Mid-Hill</span></div>
-          <div class="legend-row"><span class="legend-swatch" style="background:#cbd5e1"></span><span>No Regime Transition</span></div>`;
+          <div class="legend-row"><span class="legend-swatch" style="background:#cbd5e1"></span><span>No Regime Shift</span></div>`;
         return;
       }
       if (futRegHorizon === "novel") {
@@ -639,7 +700,7 @@
           <div class="legend-row"><span class="legend-swatch" style="background:#94a3b8"></span><span>Within Historical Analog Envelope</span></div>`;
         return;
       }
-      const hTitle = futRegHorizon === "hist" ? "Baseline (1985–2014)" : futRegHorizon === "mid" ? "Mid-Century (2041–2070)" : "Late-Century (2071–2100)";
+      const hTitle = futRegHorizon === "hist" ? "Observed (1995–2024, ERA5-Land)" : futRegHorizon === "mid" ? "Mid-Century (2041–2070)" : "Late-Century (2071–2100)";
       leg.innerHTML = `<div class="legend-title">Climate Regimes · ${hTitle}</div>
         <div class="legend-row"><span class="legend-swatch" style="background:#1e40af"></span><span>Himalayan Cold &amp; Frost-Prone</span></div>
         <div class="legend-row"><span class="legend-swatch" style="background:#0f766e"></span><span>Mid-Hill Wet Orographic</span></div>
@@ -647,11 +708,11 @@
       return;
     }
 
-    if (futMode === "agree") {
-      leg.innerHTML = `<div class="legend-title">${info.code}${snTag} Model Agreement (${sspLabel})</div>
-        <div class="legend-row"><span class="legend-swatch" style="background:#0f766e"></span><span>All 4 / 4 Corners Agree</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:#38bdf8"></span><span>3 / 4 Corners Agree (Robust)</span></div>
-        <div class="legend-row"><span class="legend-swatch" style="background:#f59e0b"></span><span>&lt; 3 / 4 Agree (Uncertain)</span></div>`;
+    if (futMode === "sig") {
+      leg.innerHTML = `<div class="legend-title">${info.code}${snTag} Clear Changes (${sspLabel} · ${storyTag})</div>
+        <div class="legend-row"><span class="legend-swatch" style="background:#1b3a9e"></span><span>Clear Increase (p &lt; 0.05 — real rise)</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:#cc6200"></span><span>Clear Decrease (p &lt; 0.05 — real drop)</span></div>
+        <div class="legend-row"><span class="legend-swatch" style="background:#aab4c1"></span><span>Uncertain (p &ge; 0.05 — normal swings)</span></div>`;
       return;
     }
 
@@ -689,12 +750,12 @@
       return;
     }
     const usePct = futPct && info.hasPct && (futMode === "d_mid" || futMode === "d_late");
-    const unitLabel = futMode === "sen" ? info.slopeUnit : (usePct ? "%" : info.unit);
+    const unitLabel = usePct ? "%" : info.unit;
     const modeName = {
-      d_mid: "Mid Δ", d_late: "Late Δ", mid: "Mid Mean", late: "Late Mean", sen: "2015–2100 Trend"
+      d_mid: "Mid Δ", d_late: "Late Δ", mid: "Mid Mean", late: "Late Mean"
     }[futMode];
 
-    if ((futMode === "d_mid" || futMode === "d_late" || futMode === "sen") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
+    if ((futMode === "d_mid" || futMode === "d_late") && ds.minV < -1e-6 && ds.maxV > 1e-6) {
       const posColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#991b1b" : "#065f46";
       const posLight = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct" || info.cat === "temp") ? "#fca5a5" : "#6ee7b7";
       const negColor = (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") ? "#075985" : "#9a3412";
@@ -710,14 +771,14 @@
     let palette = PAL_RAIN;
     if (info.cat === "temp") {
       palette = (futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "mid" || futMode === "late") ? PAL_COLD : PAL_WARM;
-      if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late" || futMode === "sen")) {
+      if ((futIdx === "FD" || futIdx === "TXb3TNb3") && (futMode === "d_mid" || futMode === "d_late")) {
         palette = PAL_COLD_DROP;
       }
     } else if (futIdx === "CDD" || futIdx === "SPEI12_drought_pct") {
       palette = PAL_WARM;
     }
     const dec = autoDec([ds.q20, ds.q40, ds.q60, ds.q80]);
-    const isSigned = futMode === "d_mid" || futMode === "d_late" || futMode === "sen";
+    const isSigned = futMode === "d_mid" || futMode === "d_late";
     const fmtQ = v => (isSigned ? sgn(v, dec) : fmt(v, dec));
     if (ds.zeroInflated) {
       leg.innerHTML = `<div class="legend-title">${info.code}${snTag} ${modeName} (${unitLabel}) · ${storyTag}</div>
@@ -838,43 +899,49 @@
     const sspKey = activeSsp === "ssp245" ? "SSP2-4.5" : "SSP5-8.5";
     const storyLabel = activeCorner === "ensemble" ? "Ensemble" : `${CORNER_INFO[activeCorner].label} (${CORNER_INFO[activeCorner][activeSsp]})`;
 
-    if (sn === "ANNUAL" && activeCorner === "ensemble") {
-      const annRow = FS.tables.annual_changes.find(r => r.Index.startsWith(info.code + " "));
-      const agrRow = FS.tables.model_agreement.find(r => r.Scenario === sspKey && r.Index === info.code);
-      const trRow = FS.tables.trend_robustness.find(r => r.Source === sspKey && r.Index === info.code);
-      if (annRow) {
-        const agrTxt = agrRow ? `${agrRow.Agree_Robust_ge3of4_pct}% LLAUs ≥3/4 agree` : "";
-        const trTxt = trRow ? `Sen's slope: <strong>${trRow.Mean_Sen_Slope} ${trRow.Unit}</strong> (${trRow.MK_sig_pct}% MK sig.)` : "";
-        $("futNatStatStrip").innerHTML =
-          `<strong>National ${sspKey} Snapshot (753 LLAUs):</strong><br/>` +
-          `Baseline (1985–2014): <strong>${annRow["Observed_1985–2014"]} ${info.unit}</strong><br/>` +
-          `Mid-Century Δ: <strong>${annRow[sspKey + "_Mid_Delta"]}</strong><br/>` +
-          `Late-Century Δ: <strong>${annRow[sspKey + "_Late_Delta"]}</strong><br/>` +
-          `${trTxt}${agrTxt ? " · " + agrTxt : ""}`;
-        return;
-      }
-    }
-
-    // Dynamic national average (covers Seasonal & Corner storylines!)
-    let hSum = 0, mSum = 0, lSum = 0, emSum = 0, elSum = 0, n = 0;
+    let hSum = 0, mSum = 0, lSum = 0, emSum = 0, elSum = 0, sigUp = 0, sigDown = 0, n = 0;
     for (let i = 0; i < geoData.features.length; i++) {
       const s = getPalikaStats(geoData.features[i].properties.id);
       if (s) {
         hSum += s.hist; mSum += s.d_mid; lSum += s.d_late;
         emSum += s.ens_d_mid; elSum += s.ens_d_late; n++;
+        if (s.mk_sig) {
+          if (s.d_late >= 0) sigUp++;
+          else sigDown++;
+        }
       }
     }
     if (!n) {
       $("futNatStatStrip").innerHTML = `Loading ${storyLabel} ${SEAS_LABELS[sn]} snapshot…`;
       return;
     }
+
+    const sigSummary =
+      `Clear shift (<em>p &lt; 0.05</em>): <strong>${sigUp + sigDown} of ${n} local levels</strong> ` +
+      `(<span style="color:#1b3a9e;font-weight:700">↑ ${sigUp} rising</span>, <span style="color:#a14f00;font-weight:700">↓ ${sigDown} falling</span>).`;
+
+    if (sn === "ANNUAL" && activeCorner === "ensemble") {
+      const annRow = FS.tables.annual_changes.find(r => r.Index.startsWith(info.code + " "));
+      if (annRow) {
+        const baseClean = annRow["Observed_1985–2014"] === "-0.0" ? "0.0" : annRow["Observed_1985–2014"];
+        $("futNatStatStrip").innerHTML =
+          `<strong>National ${sspKey} Snapshot (753 LLAUs):</strong><br/>` +
+          `Reference Baseline: <strong>${baseClean} ${info.unit}</strong><br/>` +
+          `Mid-Century Δ: <strong>${annRow[sspKey + "_Mid_Delta"]}</strong><br/>` +
+          `Late-Century Δ: <strong>${annRow[sspKey + "_Late_Delta"]}</strong><br/>` +
+          sigSummary;
+        return;
+      }
+    }
+
     const cmpLine = activeCorner !== "ensemble"
       ? `<br/><span style="color:var(--muted)">vs Ensemble Mean: Mid ${sgn(emSum / n, 2)}, Late ${sgn(elSum / n, 2)} ${info.unit}</span>`
       : "";
     $("futNatStatStrip").innerHTML =
       `<strong>National ${sspKey} · ${SEAS_LABELS[sn]} · ${storyLabel}:</strong><br/>` +
-      `Baseline (1985–2014): <strong>${fmt(hSum / n)} ${info.unit}</strong><br/>` +
-      `Mid-Century Δ: <strong>${sgn(mSum / n)} ${info.unit}</strong> · Late-Century Δ: <strong>${sgn(lSum / n)} ${info.unit}</strong>${cmpLine}`;
+      `Reference Baseline: <strong>${fmt(hSum / n)} ${info.unit}</strong><br/>` +
+      `Mid-Century Δ: <strong>${sgn(mSum / n)} ${info.unit}</strong> · Late-Century Δ: <strong>${sgn(lSum / n)} ${info.unit}</strong>${cmpLine}<br/>` +
+      sigSummary;
   }
 
   /* ---------- Right Inspector Rendering ---------- */
@@ -916,13 +983,15 @@
 
     $("futTablePalikaName").textContent = p.name;
 
+    const obsReg = getObsRegime(pid);
     const midReg = reg[prefix + "_m"];
-    const chgBadge = reg[prefix + "_l_chg"] ? `<span class="reg-shift-badge">Regime Shift: ${reg[prefix + "_l_tr"]}</span>` : "";
+    const hasShift = obsReg !== lateReg;
+    const chgBadge = hasShift ? `<span class="reg-shift-badge">Regime Shift: ${obsReg} → ${lateReg}</span>` : "";
     const novBadge = reg[prefix + "_l_nov"] ? `<span class="reg-novel-badge">Novel Non-Analog Climate</span>` : "";
     $("futRegimeBanner").innerHTML =
       `<strong>Climate Regime Trajectory (${sspLabel}):</strong> ` +
-      `Baseline <strong>${reg.h_km}</strong> → Mid <strong>${midReg}</strong> → Late <strong>${lateReg}</strong> ` +
-      `(agreement: ${reg[prefix + "_l_agr"]})${chgBadge}${novBadge}`;
+      `Observed (1995–2024): <strong>${obsReg}</strong> → Mid: <strong>${midReg}</strong> → Late: <strong>${lateReg}</strong>` +
+      `${chgBadge}${novBadge}`;
 
     if (st) {
       const storyName = activeCorner === "ensemble"
@@ -930,17 +999,18 @@
         : `${CORNER_INFO[activeCorner].label} (${CORNER_INFO[activeCorner][activeSsp]})`;
       const pctMidTxt = info.hasPct ? ` (${sgn(st.d_mid_pct, 1)}%)` : "";
       const pctLateTxt = info.hasPct ? ` (${sgn(st.d_late_pct, 1)}%)` : "";
+      const sigDet = laymanSigDetail(st.mk_p, st.d_late >= 0);
       const vsEnsNote = st.isCorner
         ? ` Compared to the Ensemble Mean (Late Δ ${sgn(st.ens_d_late)} ${info.unit}), this storyline differs by <strong>${sgn(st.d_late - st.ens_d_late)} ${info.unit}</strong>.`
-        : ` Storyline sign agreement is <strong>${st.agree}</strong>.`;
+        : "";
       $("futInspPlainSummary").innerHTML =
-        `<strong>${p.name} · ${SEAS_LABELS[sn]} · ${sspLabel} (${storyName}):</strong> ` +
-        `From a baseline of <strong>${fmt(st.hist)} ${info.unit}</strong>, ` +
-        `<strong>${info.code}</strong> shifts by <strong>${sgn(st.d_mid)} ${info.unit}${pctMidTxt}</strong> in mid-century (2041–2070) ` +
-        `and <strong>${sgn(st.d_late)} ${info.unit}${pctLateTxt}</strong> by late century (2071–2100).${vsEnsNote}`;
+        `<strong>In plain words, for ${p.name} (${SEAS_LABELS[sn]} · ${sspLabel} · ${storyName}):</strong> ` +
+        `From a reference baseline of <strong>${fmt(st.hist)} ${info.unit}</strong>, ` +
+        `<strong>${info.code}</strong> is projected to shift by <strong>${sgn(st.d_mid)} ${info.unit}${pctMidTxt}</strong> in mid-century (2041–2070) ` +
+        `and <strong>${sgn(st.d_late)} ${info.unit}${pctLateTxt}</strong> by late century (2071–2100).${vsEnsNote} ${sigDet.sentence}`;
 
       $("futKpiBase").textContent = `${fmt(st.hist)} ${info.unit}`;
-      $("futKpiBaseSub").textContent = st.isCorner ? `${CORNER_INFO[activeCorner].label} (Ens: ${fmt(st.ens_hist)})` : "1985–2014 4-GCM mean";
+      $("futKpiBaseSub").textContent = st.isCorner ? `${CORNER_INFO[activeCorner].label} (Ens: ${fmt(st.ens_hist)})` : "Reference model mean";
 
       $("futKpiMid").textContent = `${fmt(st.mid)} ${info.unit}`;
       $("futKpiMidSub").textContent = st.isCorner
@@ -952,15 +1022,13 @@
         ? `Δ ${sgn(st.d_late)} (Ens Δ: ${sgn(st.ens_d_late)})`
         : `Δ ${sgn(st.d_late)} (${fmt(st.late_min)} to ${fmt(st.late_max)})`;
 
-      $("futKpiTrend").textContent = `${sgn(st.sen, 2)} ${info.slopeUnit}`;
-      $("futKpiTrendSub").textContent = st.isCorner
-        ? `${CORNER_INFO[activeCorner].label} OLS (Ens: ${sgn(st.ens_sen, 2)})`
-        : st.isSeasonal
-          ? `${SEAS_LABELS[sn]} OLS slope · ${st.agree} agree`
-          : `MK p=${st.mk_p} (${st.mk_sig ? "sig." : "ns"}) · ${st.agree} agree`;
+      const sigEl = $("futKpiTrend");
+      sigEl.textContent = sigDet.label;
+      sigEl.style.color = st.mk_sig ? (st.d_late >= 0 ? "#1b3a9e" : "#a14f00") : "#475569";
+      $("futKpiTrendSub").textContent = sigDet.sub;
     }
 
-    $("futChartTitle").textContent = `${info.code} (${SEAS_LABELS[sn]}, ${info.unit}) in ${p.name} (1985–2100)`;
+    $("futChartTitle").textContent = `${info.code} (${SEAS_LABELS[sn]}, ${info.unit}) in ${p.name} (2015–2100)`;
 
     // Toggle UI visibility depending on whether a corner is active
     $("futCmpEnsLabel").classList.toggle("hidden", activeCorner === "ensemble");
@@ -989,7 +1057,8 @@
     const w = rect.width, h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
-    const years = payload.years;
+    const i0 = Math.max(0, payload.years.indexOf(FUT_Y0));
+    const years = payload.years.slice(i0);
     const palTs = payload.ts[String(pid)];
     if (!palTs) return;
 
@@ -1003,7 +1072,7 @@
     const statsBySsp = {};
     const allVals = [];
     sspsToDraw.forEach(ssp => {
-      const modelsArr = palTs[ssp];
+      const modelsArr = palTs[ssp].map(arr => arr.slice(i0));
       const mean = [], mn = [], mx = [];
       for (let i = 0; i < years.length; i++) {
         const vs = [];
@@ -1038,17 +1107,6 @@
     const xPos = i => pad.left + (i / (years.length - 1)) * pw;
     const yPos = v => pad.top + ph - ((v - minY) / (maxY - minY)) * ph;
 
-    // Historical shading (1985–2014)
-    const idx2014 = years.indexOf(2014);
-    if (idx2014 > 0) {
-      ctx.fillStyle = "rgba(148, 163, 184, 0.12)";
-      ctx.fillRect(pad.left, pad.top, xPos(idx2014) - pad.left, ph);
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(xPos(idx2014), pad.top); ctx.lineTo(xPos(idx2014), pad.top + ph); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
     // Y gridlines
     ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
     ctx.fillStyle = "#64748b"; ctx.font = "10px Public Sans, sans-serif"; ctx.textAlign = "right";
@@ -1060,7 +1118,7 @@
     }
 
     ctx.textAlign = "center";
-    [1985, 2000, 2015, 2030, 2050, 2070, 2090, 2100].forEach(yr => {
+    [2015, 2030, 2045, 2060, 2075, 2090, 2100].forEach(yr => {
       const i = years.indexOf(yr);
       if (i !== -1) ctx.fillText(String(yr), xPos(i), h - 8);
     });
@@ -1154,7 +1212,7 @@
       const c = sspColors[ssp];
       return `<span class="fut-leg-item"><span class="fut-leg-swatch" style="background:${c.line}"></span>${lbl} Ensemble Mean</span>` +
         (showSpread ? `<span class="fut-leg-item"><span class="fut-leg-band" style="background:${c.fill}"></span>${lbl} 4-Corner Range</span>` : "");
-    }).join("") + `<span class="fut-leg-item" style="margin-left:auto">Shaded left: 1985–2014 Hist</span>`;
+    }).join("");
 
     const activeStats = statsBySsp[activeSsp];
     saveFutChartHoverState(
@@ -1326,16 +1384,21 @@
     tbody.innerHTML = "";
     FS.meta.indices.forEach(code => {
       const info = FUTURE_INDEX_KB[code];
-      const st = getPalikaStats(pid, activeSsp, code, "ANNUAL", "ensemble");
+      const st = getPalikaStats(pid, activeSsp, code, "ANNUAL", activeCorner);
       if (!info || !st) return;
       const row = document.createElement("tr");
       if (code === futIdx) row.className = "active-row";
-      const agrCls = st.agree === "4/4" || st.agree === "3/4" ? "sig-up" : "sig-none";
+      let badgeCls = "sig-none";
+      let badgeTxt = `Uncertain (${fmtP(st.mk_p)})`;
+      if (st.mk_sig) {
+        badgeCls = st.d_late >= 0 ? "sig-up" : "sig-down";
+        badgeTxt = `${st.d_late >= 0 ? "↑ Clear" : "↓ Clear"} (${fmtP(st.mk_p)})`;
+      }
       row.innerHTML = `<td><strong>${code}</strong></td>
         <td>${fmt(st.hist, 1)} <span style="color:#64748b;font-size:.68rem">${info.unit}</span></td>
         <td>${sgn(st.d_mid, 1)}</td>
         <td>${sgn(st.d_late, 1)}</td>
-        <td><span class="badge-sig ${agrCls}">${st.agree}</span></td>`;
+        <td><span class="badge-sig ${badgeCls}">${badgeTxt}</span></td>`;
       row.onclick = () => {
         futCat = info.cat;
         document.querySelectorAll(".fut-cat-tab").forEach(t => t.classList.toggle("active", t.dataset.cat === futCat));
@@ -1345,7 +1408,7 @@
     });
   }
 
-  /* ---------- Future Year-by-year Animation (1985–2100) ---------- */
+  /* ---------- Future Year-by-year Animation (2015–2100) ---------- */
   function ensureValidStartYear() {
     if (Math.round(futYearPos) !== 0) return;
     const samplePid = geoData.features[0]?.properties?.id;
@@ -1364,7 +1427,7 @@
     const sspLbl = activeSsp === "ssp245" ? "SSP2-4.5" : "SSP5-8.5";
     const storyLbl = activeCorner === "ensemble" ? "Ens. Mean" : CORNER_INFO[activeCorner].label;
     if (futMode === "year") {
-      const yr = 1985 + Math.round(futYearPos);
+      const yr = FUT_Y0 + Math.round(futYearPos);
       const v = futValueAtYear(p.id, Math.round(futYearPos));
       futHoveredLayer.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>${info.code}${snTag} in ${yr} (${storyLbl}): <strong>${v == null ? "n/a" : fmt(v) + " " + info.unit}</strong>`);
       return;
@@ -1372,17 +1435,22 @@
     if (futMode === "regime") {
       const reg = FS.palikas[String(p.id)]?.reg;
       if (!reg) return;
+      const obsReg = getObsRegime(p.id);
       const prefix = activeSsp === "ssp245" ? "s245" : "s585";
-      futHoveredLayer.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>Baseline: <strong>${reg.h_km}</strong> → Late ${sspLbl}: <strong>${reg[prefix + "_l"]}</strong><br/>Transition: ${reg[prefix + "_l_tr"]} (${reg[prefix + "_l_agr"]})`);
+      const lateReg = reg[prefix + "_l"];
+      const shiftTxt = obsReg === lateReg ? "No shift" : `${obsReg} → ${lateReg}`;
+      futHoveredLayer.setTooltipContent(`<strong>${p.name}</strong> (${p.district})<br/>Observed (1995–2024): <strong>${obsReg}</strong> → Late ${sspLbl}: <strong>${lateReg}</strong><br/>Status: ${shiftTxt}`);
       return;
     }
     const st = getPalikaStats(p.id);
     if (!st) return;
     const vsEns = st.isCorner ? ` (Ens: ${sgn(st.ens_d_late)})` : "";
+    const sigTag = st.mk_sig ? (st.d_late >= 0 ? `Clear rise, ${fmtP(st.mk_p)}` : `Clear drop, ${fmtP(st.mk_p)}`) : `Uncertain, ${fmtP(st.mk_p)}`;
     futHoveredLayer.setTooltipContent(
       `<strong>${p.name}</strong> (${p.district})<br/>` +
       `${info.code}${snTag} · ${sspLbl} · ${storyLbl}<br/>` +
-      `Base: <strong>${fmt(st.hist)}</strong> · Mid Δ: <strong>${sgn(st.d_mid)}</strong> · Late Δ: <strong>${sgn(st.d_late)} ${info.unit}</strong>${vsEns}`
+      `Mid Δ: <strong>${sgn(st.d_mid)}</strong> · Late Δ: <strong>${sgn(st.d_late)} ${info.unit}</strong>${vsEns}<br/>` +
+      `Signal: <strong>${sigTag}</strong>`
     );
   }
   function syncFutureYearBar() {
@@ -1393,13 +1461,13 @@
     document.body.classList.toggle("year-mode", activePeriod === "future" ? on : activeMode === "year");
     if (!on && futPlaying) stopFutureYear();
     $("futureYearToggleBtn").classList.toggle("active", on);
-    $("futureYearToggleBtn").textContent = on ? "■ Exit year view" : "▶ Year by year (1985–2100)";
+    $("futureYearToggleBtn").textContent = on ? "■ Exit year view" : "▶ Year by year (2015–2100)";
     if (wasHidden !== !on) {
       setTimeout(() => { map.invalidateSize(); if (window.__refitIfNation) window.__refitIfNation(); }, 0);
     }
   }
   function futYearLabelUpdate() {
-    $("futureYearLabel").textContent = 1985 + Math.round(futYearPos);
+    $("futureYearLabel").textContent = FUT_Y0 + Math.round(futYearPos);
     $("futureYearSlider").value = futYearPos;
   }
   function paintFutureYear() {
@@ -1410,10 +1478,10 @@
     });
     refreshFutureHoverTooltip();
   }
-  function setFutureYearPos(p) { futYearPos = Math.max(0, Math.min(115, p)); futYearLabelUpdate(); paintFutureYear(); }
+  function setFutureYearPos(p) { futYearPos = Math.max(0, Math.min(FUT_MAX_POS, p)); futYearLabelUpdate(); paintFutureYear(); }
   function stopFutureYear() { futPlaying = false; cancelAnimationFrame(futRaf); $("futureYearPlay").textContent = "▶ Play"; }
   function playFutureYear() {
-    if (futYearPos >= 114.9) futYearPos = 0;
+    if (futYearPos >= FUT_MAX_POS - 0.1) futYearPos = 0;
     futPlaying = true; futLastT = performance.now(); $("futureYearPlay").textContent = "❚❚ Pause";
     futRaf = requestAnimationFrame(tickFutureYear);
   }
@@ -1421,7 +1489,7 @@
     if (!futPlaying) return;
     futYearPos += ((t - futLastT) / 1000) * Number($("futureYearSpeed").value);
     futLastT = t;
-    if (futYearPos >= 115) { futYearPos = 115; futYearLabelUpdate(); paintFutureYear(); stopFutureYear(); return; }
+    if (futYearPos >= FUT_MAX_POS) { futYearPos = FUT_MAX_POS; futYearLabelUpdate(); paintFutureYear(); stopFutureYear(); return; }
     if (t - futLastPaint > 35) { futLastPaint = t; futYearLabelUpdate(); paintFutureYear(); }
     futRaf = requestAnimationFrame(tickFutureYear);
   }
@@ -1514,14 +1582,14 @@
   function renderFutureHotspots() {
     const box = $("futHotspots");
     if (!box) return;
-    if (!FS || futMode === "regime" || futMode === "agree" || futMode === "year") {
+    if (!FS || futMode === "regime" || futMode === "sig" || futMode === "year") {
       box.innerHTML = "";
       return;
     }
     const info = FUTURE_INDEX_KB[futIdx];
     const usePct = futPct && info.hasPct && (futMode === "d_mid" || futMode === "d_late");
-    const unit = futMode === "sen" ? info.slopeUnit : (usePct ? "%" : info.unit);
-    const isSigned = futMode === "d_mid" || futMode === "d_late" || futMode === "sen";
+    const unit = usePct ? "%" : info.unit;
+    const isSigned = futMode === "d_mid" || futMode === "d_late";
     let hiF = null, hiV = -Infinity, loF = null, loV = Infinity;
     for (let i = 0; i < geoData.features.length; i++) {
       const f = geoData.features[i];
@@ -1630,7 +1698,7 @@
       futChartHover = { canvas, ctx, dpr, w, h, pad, pw, ph, years, xPos, yPos, seriesList, mnArr, mxArr, unit, snap };
     } catch (e) { futChartHover = null; }
     const ro = $("futChartReadout");
-    if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual projections (1985–2100)</span>`;
+    if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual projections (2015–2100)</span>`;
   }
 
   let obsChartHover = null;
@@ -1814,13 +1882,15 @@
     cv.width = W * dpr; cv.height = H * dpr;
     const c = cv.getContext("2d"); c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
     const COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9"];
-    const yrs = payload.years;
+    const i0 = Math.max(0, payload.years.indexOf(FUT_Y0));
+    const yrs = payload.years.slice(i0);
     const cIdx = activeCorner === "ensemble" ? -1 : CORNER_INFO[activeCorner].idx;
     const series = futCmpIds.map(id => {
       const runs = payload.ts[String(id)]?.[ssp] || [];
       return yrs.map((_, i) => {
-        if (cIdx >= 0) return runs[cIdx]?.[i] ?? null;
-        const vs = runs.map(r => r[i]).filter(v => v != null);
+        const k = i0 + i;
+        if (cIdx >= 0) return runs[cIdx]?.[k] ?? null;
+        const vs = runs.map(r => r[k]).filter(v => v != null);
         return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
       });
     });
@@ -1835,7 +1905,7 @@
       c.beginPath(); c.moveTo(L0, y); c.lineTo(R0, y); c.stroke(); c.textAlign = "right"; c.fillText(fmt(v, 1), L0 - 6, y + 4);
     }
     c.textAlign = "center";
-    [1985, 2000, 2015, 2030, 2050, 2070, 2090, 2100].forEach(y => {
+    [2015, 2030, 2045, 2060, 2075, 2090, 2100].forEach(y => {
       const i = yrs.indexOf(y);
       if (i !== -1) c.fillText(y, X(i), H - 8);
     });
@@ -1883,7 +1953,7 @@
     const info = FUTURE_INDEX_KB[futCmpIdx];
     const cv = document.createElement("canvas"); cv.id = "cmpCanvas"; body.appendChild(cv);
     const tbl = document.createElement("table"); tbl.className = "cmp-table";
-    tbl.innerHTML = `<thead><tr><th></th><th>Local level</th><th>Baseline (${info.unit})</th><th>Mid Δ (2041–2070)</th><th>Late Δ (2071–2100)</th><th>Sen's Slope</th><th>Agree</th></tr></thead><tbody></tbody>`;
+    tbl.innerHTML = `<thead><tr><th></th><th>Local level</th><th>Baseline (${info.unit})</th><th>Mid Δ (2041–2070)</th><th>Late Δ (2071–2100)</th><th>Is the change real?</th></tr></thead><tbody></tbody>`;
     const tb = tbl.querySelector("tbody");
     ensureIndexTS(futCmpIdx, "ANNUAL", () => {
       tb.innerHTML = "";
@@ -1891,10 +1961,11 @@
         const f = geoData.features.find(x => x.properties.id === id);
         const st = getPalikaStats(id, futCmpSsp, futCmpIdx, "ANNUAL", activeCorner);
         if (!f || !st) return;
+        const sigTxt = st.mk_sig ? `${st.d_late >= 0 ? "↑ Clear rise" : "↓ Clear drop"} (${fmtP(st.mk_p)})` : `No clear shift (${fmtP(st.mk_p)})`;
         const tr = document.createElement("tr");
         tr.innerHTML = `<td><i style="display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:${COLORS[i]}"></i></td>
           <td><strong>${f.properties.name}</strong> <small style="color:var(--muted)">(${f.properties.district})</small></td>
-          <td>${fmt(st.hist)}</td><td>${sgn(st.d_mid)}</td><td>${sgn(st.d_late)}</td><td>${sgn(st.sen, 2)} ${info.slopeUnit}</td><td>${st.agree}</td>`;
+          <td>${fmt(st.hist)}</td><td>${sgn(st.d_mid)}</td><td>${sgn(st.d_late)}</td><td>${sigTxt}</td>`;
         tb.appendChild(tr);
       });
       drawFutureCmpChart(cv, futCmpIdx, futCmpSsp);
@@ -2004,7 +2075,7 @@
       const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "PageUp" ? 5 : e.key === "PageDown" ? -5 : 0;
       if (step) { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(Math.round(futYearPos) + step); }
       else if (e.key === "Home") { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(0); }
-      else if (e.key === "End") { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(115); }
+      else if (e.key === "End") { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(FUT_MAX_POS); }
     });
     document.addEventListener("keydown", e => {
       if (activePeriod !== "future" || futMode !== "year" || e.target.matches("input[type=text],select,textarea")) return;

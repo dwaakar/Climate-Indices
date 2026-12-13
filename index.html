@@ -37,7 +37,7 @@
     <label>Local level <select id="palSel" disabled></select></label>
     <div class="crumbs" id="crumbs" aria-label="You are viewing"></div>
     <button class="mode-btn year-toggle btn-secondary" data-mode="year" title="Watch the map change year by year, 1995 to 2024">▶ Year by year</button>
-    <button id="futureYearToggleBtn" class="btn-secondary year-toggle hidden" title="Animate CMIP6 projections year by year, 1985 to 2100">▶ Year by year (1985–2100)</button>
+    <button id="futureYearToggleBtn" class="btn-secondary year-toggle hidden" title="Animate CMIP6 projections year by year, 2015 to 2100">▶ Year by year (2015–2100)</button>
     <button id="resetMapBtn" class="btn-secondary" title="Zoom back out to all of Nepal">Reset to Nepal</button>
     <button id="openCmp" class="btn-primary">Compare <span class="hide-sm">local levels </span>(<span id="cmpCount">0</span>)</button>
   </nav>
@@ -123,13 +123,12 @@
         <section class="step">
           <h2><span class="step-num">3</span> How should the map be colored?</h2>
           <div class="mode-buttons" id="futModeButtons">
-            <button class="fut-mode-btn active" data-fmode="d_mid"><b>Mid-century change (2041–2070)</b><small>Shift relative to 1985–2014 baseline</small></button>
-            <button class="fut-mode-btn" data-fmode="d_late"><b>Late-century change (2071–2100)</b><small>End-of-century shift vs 1985–2014</small></button>
+            <button class="fut-mode-btn active" data-fmode="d_mid"><b>Mid-century change (2041–2070)</b><small>Projected shift relative to baseline</small></button>
+            <button class="fut-mode-btn" data-fmode="d_late"><b>Late-century change (2071–2100)</b><small>End-of-century shift relative to baseline</small></button>
             <button class="fut-mode-btn" data-fmode="mid"><b>Mid-century level (2041–2070)</b><small>Projected 30-year average value</small></button>
             <button class="fut-mode-btn" data-fmode="late"><b>Late-century level (2071–2100)</b><small>Projected end-of-century average</small></button>
-            <button class="fut-mode-btn" data-fmode="sen"><b>2015–2100 trend (Sen's slope)</b><small>Projected rate of change per decade</small></button>
-            <button class="fut-mode-btn" data-fmode="agree"><b>GCM model agreement</b><small>4/4, 3/4 robust, or &lt;3/4 uncertain</small></button>
-            <button class="fut-mode-btn" data-fmode="regime"><b>Climate regime &amp; shifts</b><small>Himalayan, Mid-Hill, Terai &amp; transitions</small></button>
+            <button class="fut-mode-btn" data-fmode="sig"><b>Clear changes only</b><small>Blue = clear rise, orange = clear drop, grey = uncertain (p &lt; 0.05)</small></button>
+            <button class="fut-mode-btn" data-fmode="regime"><b>Climate regime &amp; shifts</b><small>Himalayan, Mid-Hill, Terai vs. 1995–2024 observed</small></button>
           </div>
           <div id="futUnitToggleRow" class="fut-unit-toggle">
             <label><input type="checkbox" id="futPctToggle" /> Show percentage change (%) where available</label>
@@ -137,10 +136,10 @@
           <div id="futRegimePeriodRow" class="fut-regime-row hidden">
             <label>Regime horizon
               <select id="futRegimeHorizon" class="control-select fut-select">
-                <option value="hist">Historical Baseline (1985–2014)</option>
+                <option value="hist">Observed Baseline (1995–2024, ERA5-Land)</option>
                 <option value="mid">Mid-Century (2041–2070)</option>
                 <option value="late" selected>Late-Century (2071–2100)</option>
-                <option value="changed">Highlight Regime Transitions</option>
+                <option value="changed">Highlight Shifts from 1995–2024 Observed</option>
                 <option value="novel">Highlight Novel Non-Analog Climates</option>
               </select>
             </label>
@@ -190,10 +189,10 @@
       <div id="futureYearBar" class="year-bar hidden" role="group" aria-label="Future projection year slider">
         <button id="futureYearPlay" class="btn-primary">▶ Play</button>
         <div class="year-track">
-          <input type="range" id="futureYearSlider" min="0" max="115" step="0.05" value="0" aria-label="Projection year" />
-          <div class="year-ticks"><span>1985</span><span>2000</span><span>2015</span><span>2030</span><span>2050</span><span>2070</span><span>2085</span><span>2100</span></div>
+          <input type="range" id="futureYearSlider" min="0" max="85" step="0.05" value="0" aria-label="Projection year" />
+          <div class="year-ticks"><span>2015</span><span>2030</span><span>2045</span><span>2060</span><span>2075</span><span>2090</span><span>2100</span></div>
         </div>
-        <div class="year-now" id="futureYearLabel" aria-live="polite">1985</div>
+        <div class="year-now" id="futureYearLabel" aria-live="polite">2015</div>
         <select id="futureYearSpeed" aria-label="Future animation speed"><option value="1.5">Slow</option><option value="3" selected>Normal</option><option value="6">Fast</option></select>
       </div>
     </main>
@@ -243,15 +242,15 @@
         <div class="exec-summary-card" id="futInspPlainSummary"></div>
 
         <div class="kpi-row fut-kpi-grid">
-          <div class="kpi-card"><span class="kpi-label">Baseline (1985–2014)</span><strong class="kpi-val" id="futKpiBase">—</strong><span class="kpi-sub" id="futKpiBaseSub">Historical model mean</span></div>
+          <div class="kpi-card"><span class="kpi-label">Reference Baseline</span><strong class="kpi-val" id="futKpiBase">—</strong><span class="kpi-sub" id="futKpiBaseSub">Historical model mean</span></div>
           <div class="kpi-card"><span class="kpi-label">Mid-Century (2041–2070)</span><strong class="kpi-val" id="futKpiMid">—</strong><span class="kpi-sub" id="futKpiMidSub">—</span></div>
           <div class="kpi-card"><span class="kpi-label">Late-Century (2071–2100)</span><strong class="kpi-val" id="futKpiLate">—</strong><span class="kpi-sub" id="futKpiLateSub">—</span></div>
-          <div class="kpi-card"><span class="kpi-label">Trend (2015–2100)</span><strong class="kpi-val" id="futKpiTrend">—</strong><span class="kpi-sub" id="futKpiTrendSub">—</span></div>
+          <div class="kpi-card"><span class="kpi-label">Is the change real?</span><strong class="kpi-val" id="futKpiTrend">—</strong><span class="kpi-sub" id="futKpiTrendSub">—</span></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 id="futChartTitle">1985–2100 Trajectory</h3>
+            <h3 id="futChartTitle">2015–2100 Trajectory</h3>
             <div class="fut-chart-toggles">
               <label class="toggle-nat" id="futCmpEnsLabel"><input type="checkbox" id="futCmpEnsToggle" checked /><span>Compare vs Ensemble Mean</span></label>
               <label class="toggle-nat" id="futShowBothSspLabel"><input type="checkbox" id="futShowBothSsp" checked /><span>Overlay SSP2-4.5 &amp; SSP5-8.5</span></label>
@@ -282,7 +281,7 @@
           <canvas id="futSeasCanvas" width="420" height="175"></canvas>
           <div class="table-scroll">
             <table class="indices-table">
-              <thead><tr><th>Season</th><th>1985–2014</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
+              <thead><tr><th>Season</th><th>Baseline</th><th>2041–2070 (Δ)</th><th>2071–2100 (Δ)</th></tr></thead>
               <tbody id="futSeasTbody"></tbody>
             </table>
           </div>
@@ -290,10 +289,10 @@
 
         <div class="all-indices-card">
           <h3>All 16 future measures for <span id="futTablePalikaName">this area</span></h3>
-          <p class="table-hint">Select a row to map it and load its 1985–2100 trajectory.</p>
+          <p class="table-hint">Select a row to map it and load its 2015–2100 trajectory.</p>
           <div class="table-scroll">
             <table class="indices-table">
-              <thead><tr><th>Index</th><th>Base</th><th>Mid Δ</th><th>Late Δ</th><th>Agree</th></tr></thead>
+              <thead><tr><th>Index</th><th>Base</th><th>Mid Δ</th><th>Late Δ</th><th>Is it real?</th></tr></thead>
               <tbody id="futPalikaIndicesTbody"></tbody>
             </table>
           </div>
@@ -349,6 +348,6 @@
   <script src="app.js?v=9"></script>
   <script src="extras.js?v=16"></script>
   <script src="timeline.js?v=13"></script>
-  <script src="future.js?v=7"></script>
+  <script src="future.js?v=8"></script>
 </body>
 </html>
