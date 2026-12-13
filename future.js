@@ -1512,6 +1512,9 @@
     const obsYearBtn = document.querySelector('.mode-btn.year-toggle');
     if (obsYearBtn) obsYearBtn.classList.toggle("hidden", period === "future");
     $("futureYearToggleBtn").classList.toggle("hidden", period !== "future");
+    if ($("footObsText")) $("footObsText").classList.toggle("hidden", period === "future");
+    if ($("footFutText")) $("footFutText").classList.toggle("hidden", period !== "future");
+    if ($("openCite")) $("openCite").classList.toggle("hidden", period === "future");
 
     if (period === "future") {
       $("brandSubtitle").textContent = "CMIP6 multi-model climate projections & 4 climate storylines across 753 local levels, 2015–2100";
