@@ -196,7 +196,7 @@
   };
   // Keep zoom-out and panning gently constrained around Nepal on every viewport size
   function applyMapBounds() {
-    map.options.zoomSnap = 0.25;
+    map.options.zoomSnap = 0.1;
     const nb = geojsonLayer.getBounds();
     if (!nb || !nb.isValid()) return;
     const size = map.getSize();
@@ -219,7 +219,7 @@
   }
   // Fit all of Nepal into whatever space the map has, at any browser zoom or window size
   function fitNepal(animate = false) {
-    map.options.zoomSnap = 0.25;
+    map.options.zoomSnap = 0.1;
     map.invalidateSize();
     applyMapBounds();
     const drawerOpen = document.body.classList.contains("inspector-open") && !isCompact();
@@ -263,9 +263,19 @@
     S.lvl = "palika"; S.pal = id; S.dist = p.district; S.prov = p.prov_id;
     origSelect(id, false);
     document.body.classList.add("inspector-open");
+    const inspEl = $("palikaInspector"), barEl = $("inspStickyBar");
+    if (inspEl) inspEl.scrollTop = 0;
+    if (barEl) barEl.classList.remove("scrolled");
     refresh(); fit(q => q.id === id, 11, true);
     updateCmpBtn();
   }
+  function closeInspectorDrawer() {
+    if (!document.body.classList.contains("inspector-open")) return;
+    document.body.classList.remove("inspector-open");
+    if (geojsonLayer) geojsonLayer.setStyle(styleFeature);
+    setTimeout(() => { map.invalidateSize(); applyMapBounds(); }, 280);
+  }
+  window.__closeInspector = closeInspectorDrawer;
   window.__jumpToPalika = goPal;
   selectPalika = function (id, zoomTo) {
     if (!zoomTo) { origSelect(id, false); renderLevels(); updateCmpBtn(); return; }
@@ -576,6 +586,47 @@
     const leg = $("mapLegend");
     if (isCompact()) leg.classList.add("collapsed");
     leg.addEventListener("click", e => { if (e.target.closest(".legend-title")) leg.classList.toggle("collapsed"); });
+    // Sticky right-panel close bar + close from anywhere (Escape key & empty map background click)
+    const inspEl = $("palikaInspector"), stickyBar = $("inspStickyBar"), closeBtn = $("closeInspector");
+    if (closeBtn) closeBtn.onclick = closeInspectorDrawer;
+    if (inspEl && stickyBar) {
+      inspEl.addEventListener("scroll", () => {
+        stickyBar.classList.toggle("scrolled", inspEl.scrollTop > 40);
+      }, { passive: true });
+    }
+    geojsonLayer.on("click", e => {
+      if (e.originalEvent) e.originalEvent.__onFeature = true;
+    });
+    map.on("click", e => {
+      if (e.originalEvent && e.originalEvent.__onFeature) return;
+      if (document.body.classList.contains("inspector-open")) closeInspectorDrawer();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      const anyModalOpen = [...document.querySelectorAll(".modal")].some(m => !m.classList.contains("hidden"));
+      if (!anyModalOpen && document.body.classList.contains("inspector-open")) {
+        closeInspectorDrawer();
+      }
+    });
+
+    // Left panel collapse / expand toggle for full-page map view
+    function setLeftCollapsed(collapsed) {
+      document.body.classList.toggle("left-collapsed", collapsed);
+      const hideBtn = $("collapseLeftBtn"), edgeBtn = $("expandLeftBtn");
+      if (hideBtn) hideBtn.setAttribute("aria-expanded", String(!collapsed));
+      if (edgeBtn) {
+        edgeBtn.setAttribute("aria-expanded", String(!collapsed));
+        edgeBtn.title = collapsed ? "Open controls panel" : "Collapse left panel for full-page map";
+        const arr = edgeBtn.querySelector(".let-arrow");
+        if (arr) arr.textContent = collapsed ? "▶" : "◀";
+      }
+      const syncMap = () => { map.invalidateSize(); window.__refitIfNation(); };
+      syncMap();
+      setTimeout(syncMap, 260);
+    }
+    if ($("collapseLeftBtn")) $("collapseLeftBtn").onclick = () => setLeftCollapsed(true);
+    if ($("expandLeftBtn")) $("expandLeftBtn").onclick = () => setLeftCollapsed(!document.body.classList.contains("left-collapsed"));
+
     fitNepal();
     if (window.ResizeObserver) { let ro; new ResizeObserver(() => { clearTimeout(ro); ro = setTimeout(() => { map.invalidateSize(); window.__refitIfNation(); }, 120); }).observe($("map")); }
     let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { map.invalidateSize(); window.__refitIfNation(); }, 150); });

@@ -7,7 +7,7 @@
   <title>Nepal Climate Extremes &amp; Future Atlas (1995–2100)</title>
   <link rel="stylesheet" href="vendor/leaflet.css" />
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="styles.css?v=24" />
 </head>
 <body>
   <header class="topbar">
@@ -44,7 +44,11 @@
   <select id="provinceFilter" hidden><option value="all">all</option></select>
 
   <div class="workspace">
-    <aside class="left-panel" aria-label="Map controls">
+    <aside class="left-panel" id="leftPanel" aria-label="Map controls">
+      <div class="left-panel-top">
+        <span class="left-panel-heading">Atlas Controls</span>
+        <button type="button" id="collapseLeftBtn" class="left-hide-btn" aria-expanded="true" aria-controls="leftPanel" title="Hide controls panel for full-page map">◀ Hide panel</button>
+      </div>
       <div id="observedControls">
         <section class="step">
           <h2><span class="step-num">1</span> What do you want to explore?</h2>
@@ -168,6 +172,9 @@
     <main class="map-container">
       <div class="map-stage">
       <div id="map"></div>
+      <button type="button" id="expandLeftBtn" class="left-edge-toggle" aria-expanded="true" aria-controls="leftPanel" title="Collapse left panel for full-page map">
+        <span class="let-arrow" aria-hidden="true">◀</span><span class="let-label">Controls</span>
+      </button>
       <div class="basemap-bar" id="basemapBar" role="group" aria-label="Map background style">
         <button class="bmap-btn active" data-bmap="clean" title="Soft desaturated map backdrop around Nepal">Clean Atlas</button>
         <button class="bmap-btn" data-bmap="studio" title="Nepal-only publication canvas — hides surrounding countries and centers on Nepal">Studio (Nepal)</button>
@@ -198,7 +205,10 @@
     </main>
 
     <aside class="right-panel" id="palikaInspector" aria-label="Selected municipality details">
-      <button id="closeInspector" class="close-btn" aria-label="Close details">✕</button>
+      <div class="inspector-sticky-bar" id="inspStickyBar">
+        <span class="inspector-sticky-name" id="inspStickyName"></span>
+        <button id="closeInspector" class="inspector-close-btn" aria-label="Close details" title="Close details (Esc)">✕ Close</button>
+      </div>
       <div class="inspector-header">
         <div class="badges"><span class="palika-type-badge" id="inspType"></span><span class="cluster-badge" id="inspCluster"></span></div>
         <h2 id="inspName">Select an area</h2>
@@ -346,8 +356,8 @@
   <script src="data/palikas_climate_data.js"></script>
   <script src="data/climate_timeseries_data.js"></script>
   <script src="data/admin_boundaries.js"></script>
-  <script src="app.js?v=11"></script>
-  <script src="extras.js?v=19"></script>
+  <script src="app.js?v=12"></script>
+  <script src="extras.js?v=20"></script>
   <script src="timeline.js?v=14"></script>
   <script src="future.js?v=13"></script>
 </body>

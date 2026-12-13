@@ -270,7 +270,7 @@ function interpolateColor(hex1, hex2, factor) {
 function initMap() {
   map = L.map("map", {
     preferCanvas: true,
-    zoomSnap: 0.25,
+    zoomSnap: 0.1,
     zoomDelta: 0.5,
     minZoom: 6,
     maxZoom: 14,
@@ -400,6 +400,8 @@ function selectPalika(pid, zoomTo = false) {
   clEl.style.color = clInfo ? interpolateColor(clInfo.color, "#000000", 0.45) : "#5b21b6";
 
   document.getElementById("inspName").textContent = `${p.name} (${p.district})`;
+  const stickyNameEl = document.getElementById("inspStickyName");
+  if (stickyNameEl) stickyNameEl.textContent = `${p.name} (${p.district})`;
   document.getElementById("inspSub").textContent = `${p.prov_name} • Code: ${p.id} • Area: ${p.area} km²`;
   document.getElementById("tablePalikaName").textContent = p.name;
 
