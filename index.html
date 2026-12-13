@@ -7,7 +7,7 @@
   <title>Nepal Climate Extremes &amp; Future Atlas (1995–2100)</title>
   <link rel="stylesheet" href="vendor/leaflet.css" />
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <header class="topbar">
@@ -189,7 +189,7 @@
       <div id="futureYearBar" class="year-bar hidden" role="group" aria-label="Future projection year slider">
         <button id="futureYearPlay" class="btn-primary">▶ Play</button>
         <div class="year-track">
-          <input type="range" id="futureYearSlider" min="0" max="85" step="0.05" value="0" aria-label="Projection year" />
+          <input type="range" id="futureYearSlider" min="0" max="85" step="0.01" value="0" aria-label="Projection year" />
           <div class="year-ticks"><span>2015</span><span>2030</span><span>2045</span><span>2060</span><span>2075</span><span>2090</span><span>2100</span></div>
         </div>
         <div class="year-now" id="futureYearLabel" aria-live="polite">2015</div>
@@ -346,9 +346,9 @@
   <script src="data/palikas_climate_data.js"></script>
   <script src="data/climate_timeseries_data.js"></script>
   <script src="data/admin_boundaries.js"></script>
-  <script src="app.js?v=10"></script>
-  <script src="extras.js?v=17"></script>
-  <script src="timeline.js?v=13"></script>
-  <script src="future.js?v=10"></script>
+  <script src="app.js?v=11"></script>
+  <script src="extras.js?v=19"></script>
+  <script src="timeline.js?v=14"></script>
+  <script src="future.js?v=13"></script>
 </body>
 </html>

@@ -524,36 +524,58 @@
   }
 
   /* ---------- Year-by-Year Value & Stats (2015–2100) ---------- */
-  function futValueAtYear(pid, pos) {
+  const futFastSeriesCache = {};
+  function getFastYearSeriesMap() {
     const sn = effectiveSeason();
+    const key = `${futIdx}|${sn}|${activeSsp}|${activeCorner}`;
+    if (futFastSeriesCache[key]) return futFastSeriesCache[key];
     const pack = tsCache[futIdx + "|" + sn];
     if (!pack) return null;
-    const seriesList = pack.ts[String(pid)]?.[activeSsp];
-    if (!seriesList || !seriesList.length) return null;
     const i0 = Math.max(0, pack.years.indexOf(FUT_Y0));
-    const N = pack.years.length;
+    const len = pack.years.length - i0;
     const cIdx = activeCorner === "ensemble" ? -1 : CORNER_INFO[activeCorner].idx;
-    const valAt = k => {
-      if (cIdx >= 0) return seriesList[cIdx][k];
-      let sum = 0, cnt = 0;
-      for (let m = 0; m < seriesList.length; m++) {
-        const v = seriesList[m][k];
-        if (v != null) { sum += v; cnt++; }
+    const byPid = new Map();
+    for (let f = 0; f < geoData.features.length; f++) {
+      const pid = geoData.features[f].properties.id;
+      const seriesList = pack.ts[String(pid)]?.[activeSsp];
+      if (!seriesList || !seriesList.length) continue;
+      const arr = new Float64Array(len);
+      for (let k = 0; k < len; k++) {
+        const srcK = i0 + k;
+        if (cIdx >= 0) {
+          const v = seriesList[cIdx][srcK];
+          arr[k] = v == null ? NaN : v;
+        } else {
+          let sum = 0, cnt = 0;
+          for (let m = 0; m < seriesList.length; m++) {
+            const v = seriesList[m][srcK];
+            if (v != null) { sum += v; cnt++; }
+          }
+          arr[k] = cnt ? sum / cnt : NaN;
+        }
       }
-      return cnt ? sum / cnt : null;
-    };
-    const absPos = i0 + pos;
-    const rounded = Math.round(absPos);
-    if (Math.abs(absPos - rounded) < 0.02) {
-      return valAt(Math.max(i0, Math.min(N - 1, rounded)));
+      byPid.set(pid, arr);
     }
-    const i = Math.min(N - 1, Math.floor(absPos));
-    const i2 = Math.min(N - 1, i + 1);
-    const f = absPos - i;
-    const v1 = valAt(i), v2 = valAt(i2);
-    if (v1 == null && v2 == null) return null;
-    if (v1 == null) return f > 0.5 ? v2 : null;
-    if (v2 == null) return f < 0.5 ? v1 : null;
+    return (futFastSeriesCache[key] = { byPid, len });
+  }
+
+  function futValueAtYear(pid, pos) {
+    const fast = getFastYearSeriesMap();
+    if (!fast) return null;
+    const arr = fast.byPid.get(pid);
+    if (!arr) return null;
+    const maxI = fast.len - 1;
+    const i = Math.max(0, Math.min(maxI, Math.floor(pos)));
+    const f = pos - i;
+    if (f < 1e-4) {
+      const v = arr[i];
+      return Number.isNaN(v) ? null : v;
+    }
+    const v1 = arr[i], v2 = arr[Math.min(maxI, i + 1)];
+    const n1 = Number.isNaN(v1), n2 = Number.isNaN(v2);
+    if (n1 && n2) return null;
+    if (n1) return f > 0.5 ? v2 : null;
+    if (n2) return f < 0.5 ? v1 : null;
     return v1 + (v2 - v1) * f;
   }
 
@@ -590,6 +612,9 @@
   const PAL_RAIN = ["#93c5fd", "#38bdf8", "#0284c7", "#0369a1", "#082f49"];
   const PAL_COLD = ["#bae6fd", "#60a5fa", "#2563eb", "#1e40af", "#172554"];
   const PAL_COLD_DROP = ["#172554", "#1d4ed8", "#3b82f6", "#93c5fd", "#dbeafe"];
+  const parseHexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const PAL_WARM_RGB = PAL_WARM.map(parseHexRgb), PAL_RAIN_RGB = PAL_RAIN.map(parseHexRgb);
+  const fastLerpRgb = (a, b, t) => `rgb(${(a[0] + (b[0] - a[0]) * t) | 0},${(a[1] + (b[1] - a[1]) * t) | 0},${(a[2] + (b[2] - a[2]) * t) | 0})`;
 
   function getFutureColor(props) {
     if (!FS) return "#cbd5e1";
@@ -628,13 +653,15 @@
       const ys = getFutureYearStats();
       if (!ys) return "#e2e8f0";
       const info = FUTURE_INDEX_KB[futIdx];
-      const pl = info.cat === "temp" || futIdx === "CDD" || futIdx === "SPEI12_drought_pct" ? PAL_WARM : PAL_RAIN;
+      const useWarm = info.cat === "temp" || futIdx === "CDD" || futIdx === "SPEI12_drought_pct";
+      const pl = useWarm ? PAL_WARM : PAL_RAIN;
+      const rgb = useWarm ? PAL_WARM_RGB : PAL_RAIN_RGB;
       if (ys.zeroInflated && v <= 1e-6) return pl[0];
       if (v <= ys.stops[0]) return pl[0];
       for (let k = 1; k < 5; k++) {
         if (v <= ys.stops[k]) {
           const span = ys.stops[k] - ys.stops[k - 1];
-          return span > 1e-9 ? interpolateColor(pl[k - 1], pl[k], (v - ys.stops[k - 1]) / span) : pl[k];
+          return span > 1e-9 ? fastLerpRgb(rgb[k - 1], rgb[k], (v - ys.stops[k - 1]) / span) : pl[k];
         }
       }
       return pl[4];
@@ -1389,16 +1416,20 @@
       const row = document.createElement("tr");
       if (code === futIdx) row.className = "active-row";
       let badgeCls = "sig-none";
-      let badgeTxt = `Uncertain (${fmtP(st.mk_p)})`;
+      const pShort = st.mk_p < 0.001 ? "p<0.001" : `p=${st.mk_p < 0.01 ? st.mk_p.toFixed(3) : st.mk_p.toFixed(2)}`;
+      let badgeTxt = `ns (${pShort})`;
+      let badgeTitle = `Uncertain — within normal yearly swings (${fmtP(st.mk_p)})`;
       if (st.mk_sig) {
         badgeCls = st.d_late >= 0 ? "sig-up" : "sig-down";
-        badgeTxt = `${st.d_late >= 0 ? "↑ Clear" : "↓ Clear"} (${fmtP(st.mk_p)})`;
+        badgeTxt = `${st.d_late >= 0 ? "↑" : "↓"} ${pShort}`;
+        badgeTitle = `${st.d_late >= 0 ? "Clear rise" : "Clear drop"} (${fmtP(st.mk_p)})`;
       }
-      row.innerHTML = `<td><strong>${code}</strong></td>
-        <td>${fmt(st.hist, 1)} <span style="color:#64748b;font-size:.68rem">${info.unit}</span></td>
+      const shortCode = code === "SPEI12_drought_pct" ? "SPEI12%" : code;
+      row.innerHTML = `<td title="${info.name} (${code})"><strong>${shortCode}</strong></td>
+        <td>${fmt(st.hist, 1)} <span style="color:#64748b;font-size:.66rem">${info.unit}</span></td>
         <td>${sgn(st.d_mid, 1)}</td>
         <td>${sgn(st.d_late, 1)}</td>
-        <td><span class="badge-sig ${badgeCls}">${badgeTxt}</span></td>`;
+        <td><span class="badge-sig ${badgeCls}" title="${badgeTitle}">${badgeTxt}</span></td>`;
       row.onclick = () => {
         futCat = info.cat;
         document.querySelectorAll(".fut-cat-tab").forEach(t => t.classList.toggle("active", t.dataset.cat === futCat));
@@ -1470,27 +1501,41 @@
     $("futureYearLabel").textContent = FUT_Y0 + Math.round(futYearPos);
     $("futureYearSlider").value = futYearPos;
   }
-  function paintFutureYear() {
-    geojsonLayer.eachLayer(l => {
-      const p = l.feature.properties;
-      if (window.__hidden && window.__hidden(p)) return;
-      l.setStyle({ fillColor: getFutureColor(p) });
-    });
+  function paintFutureYear(fastFillOnly = false) {
+    if (window.__fastBatchPaint) {
+      window.__fastBatchPaint(getFutureColor, fastFillOnly);
+    } else {
+      geojsonLayer.eachLayer(l => {
+        const p = l.feature.properties;
+        if (window.__hidden && window.__hidden(p)) return;
+        l.setStyle({ fillColor: getFutureColor(p) });
+      });
+    }
     refreshFutureHoverTooltip();
+    drawChartYearMarker("future", futYearPos);
   }
-  function setFutureYearPos(p) { futYearPos = Math.max(0, Math.min(FUT_MAX_POS, p)); futYearLabelUpdate(); paintFutureYear(); }
-  function stopFutureYear() { futPlaying = false; cancelAnimationFrame(futRaf); $("futureYearPlay").textContent = "▶ Play"; }
+  function setFutureYearPos(p, fast = false) { futYearPos = Math.max(0, Math.min(FUT_MAX_POS, p)); futYearLabelUpdate(); paintFutureYear(fast); }
+  function stopFutureYear() {
+    futPlaying = false;
+    cancelAnimationFrame(futRaf);
+    $("futureYearPlay").textContent = "▶ Play";
+    $("futureYearPlay").classList.remove("is-playing");
+    paintFutureYear(false);
+  }
   function playFutureYear() {
     if (futYearPos >= FUT_MAX_POS - 0.1) futYearPos = 0;
-    futPlaying = true; futLastT = performance.now(); $("futureYearPlay").textContent = "❚❚ Pause";
+    futPlaying = true; futLastT = performance.now();
+    $("futureYearPlay").textContent = "❚❚ Pause";
+    $("futureYearPlay").classList.add("is-playing");
     futRaf = requestAnimationFrame(tickFutureYear);
   }
   function tickFutureYear(t) {
     if (!futPlaying) return;
-    futYearPos += ((t - futLastT) / 1000) * Number($("futureYearSpeed").value);
+    const dt = Math.min(0.06, (t - futLastT) / 1000);
+    futYearPos += dt * Number($("futureYearSpeed").value);
     futLastT = t;
-    if (futYearPos >= FUT_MAX_POS) { futYearPos = FUT_MAX_POS; futYearLabelUpdate(); paintFutureYear(); stopFutureYear(); return; }
-    if (t - futLastPaint > 35) { futLastPaint = t; futYearLabelUpdate(); paintFutureYear(); }
+    if (futYearPos >= FUT_MAX_POS) { futYearPos = FUT_MAX_POS; futYearLabelUpdate(); stopFutureYear(); return; }
+    futYearLabelUpdate(); paintFutureYear(true);
     futRaf = requestAnimationFrame(tickFutureYear);
   }
 
@@ -1737,6 +1782,45 @@
     if (ro) ro.innerHTML = `<span class="cr-hint">Hover chart to inspect annual values (1995–2024)</span>`;
   }
 
+  function drawChartYearMarker(period, floatPos) {
+    if (!document.body.classList.contains("inspector-open")) return;
+    const st = period === "future" ? futChartHover : obsChartHover;
+    if (!st || !st.snap || !st.years.length) return;
+    const maxI = st.years.length - 1;
+    const clamped = Math.max(0, Math.min(maxI, floatPos));
+    const i0 = Math.floor(clamped), i1 = Math.min(maxI, i0 + 1), frac = clamped - i0;
+    const x = st.pad.left + (clamped / (maxI || 1)) * st.pw;
+    const ctx = st.ctx;
+    ctx.putImageData(st.snap, 0, 0);
+    ctx.save();
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = period === "future" ? "rgba(15, 118, 110, 0.72)" : "rgba(2, 132, 199, 0.72)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, st.pad.top);
+    ctx.lineTo(x, st.pad.top + st.ph);
+    ctx.stroke();
+
+    const yrNear = st.years[Math.round(clamped)];
+    const parts = [`<strong>▶ ${yrNear}</strong>`];
+    st.seriesList.forEach(s => {
+      const a = s.arr[i0], b = s.arr[i1];
+      const v = (a != null && b != null) ? a + (b - a) * frac : (a != null ? a : b);
+      if (v == null) return;
+      const y = st.yPos(v);
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.beginPath(); ctx.arc(x, y, 5.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+      parts.push(`<span style="color:${s.color};font-weight:600">${s.label}: ${fmt(v)} ${st.unit}</span>`);
+    });
+    ctx.restore();
+    const ro = $(period === "future" ? "futChartReadout" : "obsChartReadout");
+    if (ro) ro.innerHTML = parts.join(" · ");
+  }
+  window.__drawChartYearMarker = drawChartYearMarker;
+
   function bindCanvasCrosshair(canvasId, readoutId, getState, onYearClick) {
     const cv = $(canvasId);
     if (!cv) return;
@@ -1861,6 +1945,7 @@
   updateMapStyles = function () {
     activeLegRowIdx = -1;
     window.__activeLegendFilter = null;
+    if (window.__hideFastBorderMesh) window.__hideFastBorderMesh();
     _origUpdateMapStyles();
     if (activePeriod === "future") syncFutureYearBar();
     else renderObservedHotspots();
@@ -2079,8 +2164,8 @@
       }
     };
     $("futureYearPlay").onclick = () => (futPlaying ? stopFutureYear() : playFutureYear());
-    $("futureYearSlider").addEventListener("input", e => { if (futPlaying) stopFutureYear(); setFutureYearPos(Number(e.target.value)); });
-    $("futureYearSlider").addEventListener("change", e => setFutureYearPos(Math.round(Number(e.target.value))));
+    $("futureYearSlider").addEventListener("input", e => { if (futPlaying) stopFutureYear(); setFutureYearPos(Number(e.target.value), true); });
+    $("futureYearSlider").addEventListener("change", e => setFutureYearPos(Math.round(Number(e.target.value)), false));
     $("futureYearSlider").addEventListener("keydown", e => {
       const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "PageUp" ? 5 : e.key === "PageDown" ? -5 : 0;
       if (step) { e.preventDefault(); if (futPlaying) stopFutureYear(); setFutureYearPos(Math.round(futYearPos) + step); }

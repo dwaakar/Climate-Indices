@@ -17,7 +17,8 @@
   const S = { lvl: "nation", prov: null, dist: null, pal: null };
   const COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9"];   // colour-blind safe
   const DASHES = [[], [9, 4], [2, 3], [11, 3, 2, 3], [15, 4]];            // line styles help when colours look alike
-  let cmp = [], cmpIdx = null, distOutline, provOutline, nepalUnderlay;
+  let cmp = [], cmpIdx = null, distOutline, provOutline, nepalUnderlay, palikaBorderMesh, borderPaneEl;
+  const fastLayers = [];
 
   /* ---------- helpers ---------- */
   function el(tag, cls, text) {
@@ -117,10 +118,20 @@
     });
     return b;
   }
+  const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   function fit(pred, maxZoom, drawer) {
     const b = boundsOf(pred);
     if (!b) return;
-    map.fitBounds(b, { paddingTopLeft: [30, 30], paddingBottomRight: [drawer && !isCompact() ? 450 : 30, 30], maxZoom: maxZoom || 12 });
+    const opts = {
+      paddingTopLeft: [30, 30],
+      paddingBottomRight: [drawer && !isCompact() ? 450 : 30, 30],
+      maxZoom: maxZoom || 12
+    };
+    if (!prefersReducedMotion() && map.flyToBounds) {
+      map.flyToBounds(b, Object.assign({}, opts, { duration: 0.5, easeLinearity: 0.28 }));
+    } else {
+      map.fitBounds(b, opts);
+    }
   }
   const origSelect = selectPalika;
   const hint = { nation: "Click any area to zoom into its province.", province: "Click an area to zoom into its district.", district: "Click a local level to see its 30-year climate story.", palika: "" };
@@ -138,16 +149,51 @@
       interactive: false
     };
   };
+  const borderMeshStyle = f => {
+    const p = f.properties, v = vis(p);
+    if (v === "full") {
+      const legFilter = window.__activeLegendFilter;
+      const matchesLeg = !legFilter || legFilter(baseStyle(f).fillColor, p);
+      return { fill: false, stroke: true, color: matchesLeg ? "rgba(15,23,42,0.44)" : "rgba(100,116,139,0.25)", weight: matchesLeg ? 0.72 : 0.4, opacity: 1, interactive: false };
+    }
+    if (v === "ghost") return { fill: false, stroke: true, color: "rgba(51,65,85,0.55)", weight: 0.55, opacity: 0.85, interactive: false };
+    return { fill: false, stroke: true, color: "#94a3b8", weight: 0.35, opacity: 0.45, interactive: false };
+  };
   function refresh() {
     const bn = $("mapBanner"); if (bn) { bn.textContent = hint[S.lvl]; bn.style.display = S.lvl === "palika" ? "none" : ""; }
+    if (borderPaneEl) borderPaneEl.style.display = "none";
     updateMapStyles();
     if (nepalUnderlay) nepalUnderlay.setStyle(underlayStyle);
+    if (palikaBorderMesh) palikaBorderMesh.setStyle(borderMeshStyle);
     if (provOutline) provOutline.setStyle(provStyle);
     if (distOutline) distOutline.setStyle(distStyle);
     syncControls();
     renderLevels();
     updateCount();
   }
+  window.__hideFastBorderMesh = () => { if (borderPaneEl) borderPaneEl.style.display = "none"; };
+  window.__fastBatchPaint = function (colorFn, fillOnly) {
+    if (!fastLayers.length) return;
+    if (borderPaneEl) borderPaneEl.style.display = fillOnly ? "" : "none";
+    const inspOpen = document.body.classList.contains("inspector-open");
+    const selId = S.lvl === "palika" ? S.pal : selectedPalikaId;
+    for (let i = 0; i < fastLayers.length; i++) {
+      const item = fastLayers[i], p = item.p, l = item.l;
+      if (vis(p) !== "hide") {
+        l.options.fillColor = colorFn(p);
+      }
+      if (fillOnly) {
+        l.options.stroke = inspOpen && p.id === selId;
+      } else {
+        l.options.stroke = true;
+      }
+    }
+    const r = window.__palikaRenderer;
+    if (r && r._map) {
+      r._redrawBounds = null;
+      r._redraw();
+    }
+  };
   // Keep zoom-out and panning gently constrained around Nepal on every viewport size
   function applyMapBounds() {
     map.options.zoomSnap = 0.25;
@@ -177,11 +223,15 @@
     map.invalidateSize();
     applyMapBounds();
     const drawerOpen = document.body.classList.contains("inspector-open") && !isCompact();
-    map.fitBounds(geojsonLayer.getBounds(), {
+    const opts = {
       paddingTopLeft: [18, 18],
-      paddingBottomRight: [drawerOpen ? 436 : 18, 18],
-      animate: !!animate
-    });
+      paddingBottomRight: [drawerOpen ? 436 : 18, 18]
+    };
+    if (animate && !prefersReducedMotion() && map.flyToBounds) {
+      map.flyToBounds(geojsonLayer.getBounds(), Object.assign({}, opts, { duration: 0.5, easeLinearity: 0.28 }));
+    } else {
+      map.fitBounds(geojsonLayer.getBounds(), Object.assign({}, opts, { animate: !!animate }));
+    }
   }
   window.__applyMapBounds = applyMapBounds;
   window.__refreshUnderlay = () => { if (nepalUnderlay) nepalUnderlay.setStyle(underlayStyle); };
@@ -192,10 +242,10 @@
     else if (S.lvl === "palika") fit(q => q.id === S.pal, 11, true);
   };
   window.__refitIfNation = () => { applyMapBounds(); if (S.lvl === "nation") fitNepal(false); };
-  function goNation() {
+  function goNation(ev) {
     S.lvl = "nation"; S.prov = S.dist = S.pal = null;
     document.body.classList.remove("inspector-open");
-    fitNepal();
+    fitNepal(!!ev);
     refresh();
   }
   function goProv(pid) {
@@ -229,12 +279,12 @@
   const ink = () => "#0f172a";
   const provStyle = f => {
     const on = S.lvl === "nation" || f.properties.id === S.prov;
-    return { fill: false, color: ink(), weight: on ? 2.2 : 0, opacity: on ? 0.85 : 0, interactive: false };
+    return { stroke: on, fill: false, color: ink(), weight: on ? 2.2 : 0, opacity: on ? 0.85 : 0, interactive: false };
   };
   const distStyle = f => {
     const p = f.properties;
     const on = (S.lvl === "province" && p.prov_id === S.prov) || ((S.lvl === "district" || S.lvl === "palika") && p.name === S.dist);
-    return { fill: false, color: ink(), weight: S.lvl === "province" ? 1.4 : 2.4, opacity: on ? 0.8 : 0, interactive: false };
+    return { stroke: on, fill: false, color: ink(), weight: on ? (S.lvl === "province" ? 1.4 : 2.4) : 0, opacity: on ? 0.8 : 0, interactive: false };
   };
 
   /* ---------- dropdowns + breadcrumb ---------- */
@@ -460,14 +510,39 @@
 
   /* ---------- init ---------- */
   window.addEventListener("DOMContentLoaded", () => {
-    geojsonLayer.eachLayer(l => (layerById[l.feature.properties.id] = l));
+    geojsonLayer.eachLayer(l => {
+      layerById[l.feature.properties.id] = l;
+      fastLayers.push({ l, p: l.feature.properties });
+    });
+    // Dedicated static Canvas panes so animating 753 municipalities never redraws static underlay or province/district borders
+    const underlayPane = map.createPane("nepalUnderlayPane");
+    underlayPane.style.zIndex = 350;
+    underlayPane.style.pointerEvents = "none";
+    borderPaneEl = map.createPane("nepalPalikaBorderPane");
+    borderPaneEl.style.zIndex = 420;
+    borderPaneEl.style.pointerEvents = "none";
+    borderPaneEl.style.display = "none";
+    const outlinePane = map.createPane("nepalOutlinePane");
+    outlinePane.style.zIndex = 450;
+    outlinePane.style.pointerEvents = "none";
+    const underlayRenderer = L.canvas({ pane: "nepalUnderlayPane", padding: 0.25 });
+    const borderMeshRenderer = L.canvas({ pane: "nepalPalikaBorderPane", padding: 0.25 });
+    const outlineRenderer = L.canvas({ pane: "nepalOutlinePane", padding: 0.25 });
+
     nepalUnderlay = L.geoJSON(AB.provinces, {
+      pane: "nepalUnderlayPane",
+      renderer: underlayRenderer,
       style: underlayStyle,
       interactive: false
     }).addTo(map);
-    nepalUnderlay.bringToBack();
-    provOutline = L.geoJSON(AB.provinces, { style: provStyle, interactive: false }).addTo(map);
-    distOutline = L.geoJSON(AB.districts, { style: distStyle, interactive: false }).addTo(map);
+    palikaBorderMesh = L.geoJSON(geoData, {
+      pane: "nepalPalikaBorderPane",
+      renderer: borderMeshRenderer,
+      style: borderMeshStyle,
+      interactive: false
+    }).addTo(map);
+    provOutline = L.geoJSON(AB.provinces, { pane: "nepalOutlinePane", renderer: outlineRenderer, style: provStyle, interactive: false }).addTo(map);
+    distOutline = L.geoJSON(AB.districts, { pane: "nepalOutlinePane", renderer: outlineRenderer, style: distStyle, interactive: false }).addTo(map);
     $("provSel").onchange = e => (e.target.value ? goProv(Number(e.target.value)) : goNation());
     $("distSel").onchange = e => (e.target.value ? goDist(e.target.value) : goProv(S.prov));
     $("palSel").onchange = e => (e.target.value ? goPal(Number(e.target.value)) : goDist(S.dist));

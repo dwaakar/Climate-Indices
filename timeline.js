@@ -6,10 +6,14 @@
   const feats = geoData.features, N = tsData.years.length, Y0 = tsData.years[0];
   const PAL_RAIN = ["#a3e0fe", "#58b5e5", "#008ac3", "#075987", "#002e50"];   // same palettes as the other modes
   const PAL_TEMP = ["#ffd24f", "#ec990f", "#cd630b", "#b01d00", "#710014"];
-  let pos = 0, playing = false, raf = 0, lastT = 0, lastPaint = 0, hoveredLayer = null;
+  const hexToRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const PAL_RAIN_RGB = PAL_RAIN.map(hexToRgb), PAL_TEMP_RGB = PAL_TEMP.map(hexToRgb);
+  const lerpRgb = (a, b, t) => `rgb(${(a[0] + (b[0] - a[0]) * t) | 0},${(a[1] + (b[1] - a[1]) * t) | 0},${(a[2] + (b[2] - a[2]) * t) | 0})`;
+  let pos = 0, playing = false, raf = 0, lastT = 0, hoveredLayer = null;
   const cache = {};
 
   const pal = idx => (INDEX_KB[idx].cat === "temp" || idx === "CDD" ? PAL_TEMP : PAL_RAIN);
+  const palRgb = idx => (INDEX_KB[idx].cat === "temp" || idx === "CDD" ? PAL_TEMP_RGB : PAL_RAIN_RGB);
   // Colour breaks come from every palika-year value, so one colour means the same amount in every year.
   function stats(idx) {
     if (cache[idx]) return cache[idx];
@@ -39,13 +43,13 @@
   function colorFor(props) {
     const v = valueAt(props.id, activeIndex, pos);
     if (v == null) return "#e2e8f0";
-    const infoSt = stats(activeIndex), st = infoSt.stops, pl = pal(activeIndex);
+    const infoSt = stats(activeIndex), st = infoSt.stops, pl = pal(activeIndex), rgb = palRgb(activeIndex);
     if (infoSt.zeroInflated && v <= 0) return pl[0];
     if (v <= st[0]) return pl[0];
     for (let k = 1; k < 5; k++) {
       if (v <= st[k]) {
         const span = st[k] - st[k - 1];
-        return span > 1e-9 ? interpolateColor(pl[k - 1], pl[k], (v - st[k - 1]) / span) : pl[k];
+        return span > 1e-9 ? lerpRgb(rgb[k - 1], rgb[k], (v - st[k - 1]) / span) : pl[k];
       }
     }
     return pl[4];
@@ -102,26 +106,40 @@
     const v = valueAt(p.id, activeIndex, Math.round(pos)), info = INDEX_KB[activeIndex];
     hoveredLayer.setTooltipContent("<strong>" + p.name + "</strong> (" + p.district + ")<br/>" + activeIndex + " in " + (Y0 + Math.round(pos)) + ": <strong>" + (v == null ? "n/a" : v.toFixed(2)) + " " + info.unit + "</strong>");
   }
-  function paint() {
-    geojsonLayer.eachLayer(l => {
-      const p = l.feature.properties;
-      if (window.__hidden && window.__hidden(p)) return;
-      l.setStyle({ fillColor: colorFor(p) });
-    });
+  function paint(fastFillOnly = false) {
+    if (window.__fastBatchPaint) {
+      window.__fastBatchPaint(colorFor, fastFillOnly);
+    } else {
+      geojsonLayer.eachLayer(l => {
+        const p = l.feature.properties;
+        if (window.__hidden && window.__hidden(p)) return;
+        l.setStyle({ fillColor: colorFor(p) });
+      });
+    }
     refreshHoveredTooltip();
+    if (window.__drawChartYearMarker) window.__drawChartYearMarker("observed", pos);
   }
-  function setPos(p) { pos = Math.max(0, Math.min(N - 1, p)); label(); paint(); }
-  function stop() { playing = false; cancelAnimationFrame(raf); $("yearPlay").textContent = "▶ Play"; }
+  function setPos(p, fast = false) { pos = Math.max(0, Math.min(N - 1, p)); label(); paint(fast); }
+  function stop() {
+    playing = false;
+    cancelAnimationFrame(raf);
+    $("yearPlay").textContent = "▶ Play";
+    $("yearPlay").classList.remove("is-playing");
+    paint(false);
+  }
   function play() {
     if (pos >= N - 1 - 1e-6) pos = 0;
-    playing = true; lastT = performance.now(); $("yearPlay").textContent = "❚❚ Pause";
+    playing = true; lastT = performance.now();
+    $("yearPlay").textContent = "❚❚ Pause";
+    $("yearPlay").classList.add("is-playing");
     raf = requestAnimationFrame(tick);
   }
   function tick(t) {
     if (!playing) return;
-    pos += ((t - lastT) / 1000) * Number($("yearSpeed").value); lastT = t;
-    if (pos >= N - 1) { pos = N - 1; label(); paint(); stop(); return; }
-    if (t - lastPaint > 30) { lastPaint = t; label(); paint(); }
+    const dt = Math.min(0.06, (t - lastT) / 1000);
+    pos += dt * Number($("yearSpeed").value); lastT = t;
+    if (pos >= N - 1) { pos = N - 1; label(); stop(); return; }
+    label(); paint(true);
     raf = requestAnimationFrame(tick);
   }
 
@@ -137,8 +155,8 @@
       updateMapStyles();
     };
     document.querySelectorAll(".mode-btn:not(.year-toggle)").forEach(b => b.addEventListener("click", () => { yb.textContent = "▶ Year by year"; }));
-    $("yearSlider").addEventListener("input", e => { if (playing) stop(); setPos(Number(e.target.value)); });
-    $("yearSlider").addEventListener("change", e => setPos(Math.round(Number(e.target.value))));   // snap to a whole year on release
+    $("yearSlider").addEventListener("input", e => { if (playing) stop(); setPos(Number(e.target.value), true); });
+    $("yearSlider").addEventListener("change", e => setPos(Math.round(Number(e.target.value)), false));   // snap to a whole year on release
     $("yearSlider").addEventListener("keydown", e => {
       const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "PageUp" ? 5 : e.key === "PageDown" ? -5 : 0;
       if (step) { e.preventDefault(); if (playing) stop(); setPos(Math.round(pos) + step); }

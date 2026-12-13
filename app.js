@@ -288,7 +288,11 @@ function initMap() {
   osm.addTo(map);
   L.control.layers({ "OpenStreetMap": osm, "Terrain (OpenTopoMap)": topo }, null, { position: "topright" }).addTo(map);
 
+  const palikaRenderer = L.canvas({ padding: 0.25 });
+  window.__palikaRenderer = palikaRenderer;
+
   geojsonLayer = L.geoJSON(geoData, {
+    renderer: palikaRenderer,
     style: styleFeature,
     onEachFeature: (feature, layer) => {
       layer.on({
